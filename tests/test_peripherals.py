@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from usage_monitor_for_claude.peripherals import BATTERY_REARM_MARGIN, BatteryAlerts, Peripheral, by_charge, merge_peripherals, peripheral_key
+from usage_monitor_for_claude.peripherals import BATTERY_REARM_MARGIN, REMEMBER_SECONDS, BatteryAlerts, Peripheral, ReadingMemory, by_charge, merge_peripherals, peripheral_key
 from usage_monitor_for_claude.platforms import battery_linux
 
 
@@ -66,6 +66,42 @@ class TestByCharge(unittest.TestCase):
 
     def test_empty(self):
         self.assertEqual(by_charge([]), [])
+
+
+class TestReadingMemory(unittest.TestCase):
+
+    def test_sleeping_device_kept_as_stale(self):
+        memory = ReadingMemory()
+        memory.update([Peripheral('G305', 80), Peripheral('G515', 59)], now=0)
+
+        shown = memory.update([Peripheral('G515', 58)], now=60)
+
+        self.assertEqual([(p.name, p.percentage, p.stale) for p in shown], [('G305', 80, True), ('G515', 58, False)])
+
+    def test_device_answering_again_is_fresh(self):
+        memory = ReadingMemory()
+        memory.update([Peripheral('G305', 80)], now=0)
+        memory.update([], now=60)
+
+        shown = memory.update([Peripheral('G305', 79)], now=120)
+
+        self.assertEqual(shown, [Peripheral('G305', 79)])
+
+    def test_forgotten_after_remember_period(self):
+        memory = ReadingMemory()
+        memory.update([Peripheral('G305', 80)], now=0)
+
+        self.assertEqual(len(memory.update([], now=REMEMBER_SECONDS)), 1)
+        self.assertEqual(memory.update([], now=REMEMBER_SECONDS + 1), [])
+
+    def test_other_spelling_counts_as_answer(self):
+        """A device that moved from one reader to another is not shown twice."""
+        memory = ReadingMemory()
+        memory.update([Peripheral('G515 LS TKL', 59, source='hidpp')], now=0)
+
+        shown = memory.update([Peripheral('G515 LIGHTSPEED TKL', 59, source='ghub')], now=60)
+
+        self.assertEqual([(p.name, p.stale) for p in shown], [('G515 LIGHTSPEED TKL', False)])
 
 
 class TestBatteryAlerts(unittest.TestCase):

@@ -547,6 +547,18 @@ console.log(JSON.stringify({
             'firstPct': '25%', 'secondPct': '⚡ 70%', 'secondTitle': 'Charging',
         })
 
+    def test_stale_row_dimmed(self):
+        result = _run_scenario('''
+els = makeEls();
+updateData({ profile: null, usage: [], extra: null, installations: [], status: null, peripherals: [
+    { key: 'G305', label: 'G305', pct_text: '80%', fill_pct: 0.8, warn: false, charging_text: '', stale: true },
+    { key: 'G522', label: 'G522', pct_text: '70%', fill_pct: 0.7, warn: false, charging_text: '', stale: false },
+] });
+const rows = els.peripheralBars.children;
+console.log(JSON.stringify({ first: rows[0].classList.contains('stale'), second: rows[1].classList.contains('stale') }));
+''')
+        self.assertEqual(result, {'first': True, 'second': False})
+
     def test_section_hidden_without_peripherals(self):
         result = _run_scenario('''
 els = makeEls();

@@ -1517,6 +1517,11 @@ class TestPeripheralEntries(unittest.TestCase):
         self.assertFalse(row['warn'])
         self.assertTrue(row['charging_text'])
 
+    def test_stale_flag_passed_through(self):
+        rows = _peripheral_entries([Peripheral('G305', 80, stale=True), Peripheral('G522', 70)])
+
+        self.assertEqual([row['stale'] for row in rows], [True, False])
+
     def test_threshold_is_inclusive(self):
         with patch('usage_monitor_for_claude.popup.BATTERY_ALERT_THRESHOLD', 30):
             self.assertTrue(_peripheral_entries([Peripheral('G305', 30)])[0]['warn'])

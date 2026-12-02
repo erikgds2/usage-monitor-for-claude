@@ -531,6 +531,7 @@ function updateBarElement(div, entry) {
 function createPeripheralElement(entry) {
     const div = document.createElement('div');
     div.className = 'usage-entry peripheral-entry';
+    div.classList.toggle('stale', !!entry.stale);
     div.dataset.key = entry.key;
 
     const header = createEntryHeader(entry);

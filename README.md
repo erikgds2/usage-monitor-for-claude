@@ -7,6 +7,8 @@
 
 > [!NOTE]
 > **This is a fork of [jens-duttke/usage-monitor-for-claude](https://github.com/jens-duttke/usage-monitor-for-claude)** that adds [peripheral batteries](docs/configuration.md#peripheral-batteries): the battery level of your wireless mouse, keyboard, headset and Bluetooth devices in the same tray popup, with a low-battery alert at 30%. Everything else is the original app - all credit for it goes to its author.
+>
+> **Download:** [UsageMonitorForClaude.exe](https://github.com/erikgds2/usage-monitor-for-claude/releases/latest) from this fork's releases. WinGet and the original repository install the version without battery support. **Em português:** veja [Como usar](#como-usar-pt-br).
 
 A native tray app for Windows and Linux that shows your Claude usage at a glance - lightweight and fully auditable. Rate limits are shared across claude.ai, Claude Code, Claude Code Cowork, and IDE extensions for VS Code and JetBrains - always know how much of your session and weekly limits (Sonnet, Opus, Fable, Cowork, and any future quota types) you have left.
 
@@ -58,13 +60,13 @@ This tool handles your Claude Code OAuth token, so you should be able to verify 
 
 A few scanners flag `UsageMonitorForClaude.exe` as a trojan, and Chrome may cancel the download with "Virus found". This is a false positive. Every new release tends to be flagged for a while after publication.
 
-**Check that you have the authentic file.** The EXE is code signed: open its *Properties* and look at the *Digital Signatures* tab, which must name **Jens Duttke**. Each release additionally lists the SHA256 of its EXE at the end of the [release notes](https://github.com/jens-duttke/usage-monitor-for-claude/releases). Compare it against your download:
+**Check that you have the authentic file.** The EXE of this fork is not code signed. Each release lists the SHA256 of its EXE at the end of the [release notes](https://github.com/erikgds2/usage-monitor-for-claude/releases). Compare it against your download:
 
 ```powershell
 Get-FileHash UsageMonitorForClaude.exe -Algorithm SHA256
 ```
 
-A matching hash means the file is exactly the one published here, including the copy WinGet installs.
+A matching hash means the file is exactly the one published here.
 
 **Where the warning comes from.** The app is a Python program shipped as a single portable EXE built with [PyInstaller](https://pyinstaller.org/). Such a bundle unpacks itself into a temporary directory on startup and runs the interpreter from there. That is what a self-extracting packer does, and malware is built with the same tool, so heuristic engines react to the packaging rather than to the program.
 
@@ -82,6 +84,40 @@ Chrome does not add a second opinion. It passes every downloaded executable to t
 
 ---
 
+## Como usar (PT-BR)
+
+Monitor de uso do Claude que fica perto do relógio do Windows e, neste fork, também mostra **a bateria dos seus periféricos** (mouse, teclado, headset, Bluetooth), com um aviso quando algum chega a **30%**.
+
+1. Baixe o [**UsageMonitorForClaude.exe**](https://github.com/erikgds2/usage-monitor-for-claude/releases/latest) e coloque em qualquer pasta (por exemplo, `Documentos\Programas`). Não precisa instalar.
+2. Abra o arquivo. Como o EXE não tem assinatura digital, o Windows mostra "O Windows protegeu o computador": clique em **Mais informações** e depois em **Executar assim mesmo**.
+3. O ícone aparece perto do relógio (se não aparecer, clique na setinha `^` e arraste o ícone para a barra). Para iniciar junto com o Windows, clique com o botão direito no ícone e marque **Iniciar ao fazer login**.
+
+**Requisito:** o [Claude Code](https://docs.anthropic.com/en/docs/claude-code) instalado e logado com uma assinatura do Claude (Pro, Max, Team ou Enterprise). O app usa esse login; não pede senha nem chave.
+
+**O que aparece:**
+- **Passando o mouse no ícone:** uso da sessão (5h), da semana (7d) e a bateria de cada periférico, do mais descarregado para o mais carregado.
+- **Clicando no ícone:** os detalhes, com uma seção **PERIFÉRICOS** com uma barra por dispositivo. A barra fica vermelha a 30% ou menos, ⚡ indica que está carregando e uma linha apagada é a última leitura de um dispositivo que está dormindo (o mouse, por exemplo).
+- **Notificação** quando um periférico que não está carregando chega a 30%.
+
+**Quais periféricos aparecem:**
+- **Logitech** com receptor (Unifying, LIGHTSPEED, Bolt), por cabo ou por Bluetooth: mouses e teclados aparecem sozinhos. Um mouse parado dorme e só responde quando você mexe nele.
+- **Headsets Logitech G** (G522, PRO X 2, G435 etc.): precisam do [Logitech G HUB](https://www.logitechg.com/pt-br/innovation/g-hub.html) aberto.
+- **Bluetooth de outras marcas** (fones, caixas de som): aparecem quando o Windows mostra a bateria deles em Configurações > Bluetooth e dispositivos.
+
+**Mudar o aviso de 30%:** crie o arquivo `usage-monitor-settings.json` na mesma pasta do EXE com, por exemplo:
+
+```json
+{
+    "battery_alert_threshold": 20
+}
+```
+
+Depois reinicie o app pelo menu do ícone. Todas as opções estão em [Peripheral batteries](docs/configuration.md#peripheral-batteries).
+
+**Privacidade:** a bateria é lida só no seu computador. O único endereço da internet que o app acessa é o `api.anthropic.com`, para buscar o uso do Claude.
+
+---
+
 ## Requirements
 
 - **Windows 10 or Windows 11** (64-bit), or **Linux** with a freedesktop desktop environment (see [Linux](#linux) below)
@@ -95,13 +131,11 @@ Chrome does not add a second opinion. It passes every downloaded executable to t
 
 ## Quick Start
 
-**No Python required.** Download the latest [**UsageMonitorForClaude.exe**](https://github.com/jens-duttke/usage-monitor-for-claude/releases/latest), place it wherever you like, and run it. The EXE is code signed, so Windows names *Jens Duttke* as its publisher. To remove, disable "Start at login" in the context menu first (if enabled), then delete the file.
+**No Python required.** Download the latest [**UsageMonitorForClaude.exe**](https://github.com/erikgds2/usage-monitor-for-claude/releases/latest), place it wherever you like, and run it. The EXE of this fork is **not code signed**: on first launch Windows SmartScreen shows "Windows protected your PC" - click **More info**, then **Run anyway**. To remove, disable "Start at login" in the context menu first (if enabled), then delete the file.
 
-Or install it from [WinGet](https://learn.microsoft.com/windows/package-manager/), where every release is published automatically:
+Battery levels need no setup. Logitech mice and keyboards are read through their receiver, cable or Bluetooth connection; Logitech G headsets need [Logitech G HUB](https://www.logitechg.com/innovation/g-hub.html) running. See [Peripheral batteries](docs/configuration.md#peripheral-batteries).
 
-```powershell
-winget install jens-duttke.usage-monitor-for-claude
-```
+WinGet (`winget install jens-duttke.usage-monitor-for-claude`) installs the original app without battery support.
 
 > [!NOTE]
 > If Windows or your browser reports the download as a virus, see [Antivirus Warnings](#antivirus-warnings) above. It is a false positive from the way the EXE is packaged, and the section shows how to verify that your download is the published file.

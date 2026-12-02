@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Peripheral batteries - the detail popup shows the battery level of your wireless mouse, keyboard, headset and Bluetooth devices, the tooltip lists them emptiest first, and a notification warns you once a device drops to 30% (adjustable via `battery_alert_threshold`). Logitech devices are read through their receiver or Logitech G HUB, Bluetooth devices through Windows, and on Linux through the kernel
+- Peripheral batteries - the detail popup shows the battery level of your wireless mouse, keyboard, headset and Bluetooth devices, the tooltip lists them emptiest first, and a notification warns you once a device drops to 30% (adjustable via `battery_alert_threshold`). Logitech devices are read through their receiver, cable or Bluetooth connection or through Logitech G HUB, other Bluetooth devices through Windows, and on Linux through the kernel. A device that stops answering, such as a sleeping mouse, keeps its last reading, dimmed, for up to six hours
 
 ### Fixed
 

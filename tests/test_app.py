@@ -4078,6 +4078,20 @@ class TestPeripheralBatteries(unittest.TestCase):
 
         self.assertEqual(self.app.peripherals, readings)
 
+    def test_device_missing_from_reading_stays_stale(self):
+        self.app._update_peripherals([Peripheral('G305', 80), Peripheral('G522', 70)])
+        self.app._update_peripherals([Peripheral('G522', 69)])
+
+        self.assertEqual([(p.name, p.stale) for p in self.app.peripherals], [('G305', True), ('G522', False)])
+
+    def test_stale_device_does_not_alert(self):
+        """Only a device that answered can trigger a low-battery alert."""
+        with patch('usage_monitor_for_claude.app.BATTERY_ALERT_THRESHOLD', 30):
+            self.app._update_peripherals([Peripheral('G305', 35)])
+            self.app._update_peripherals([])
+
+        self.app.icon.notify.assert_not_called()
+
     @patch('usage_monitor_for_claude.app.create_icon_image')
     def test_tooltip_lists_every_device_emptiest_first(self, _icon):
         self.app._last_response = {'five_hour': {'utilization': 10, 'resets_at': ''}}

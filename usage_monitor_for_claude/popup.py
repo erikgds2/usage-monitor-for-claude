@@ -124,6 +124,7 @@ def _peripheral_entries(peripherals: list[Peripheral]) -> list[dict[str, Any]]:
             'fill_pct': max(0.0, min(1.0, peripheral.percentage / 100)),
             'warn': not peripheral.charging and peripheral.percentage <= BATTERY_ALERT_THRESHOLD,
             'charging_text': T['battery_charging'] if peripheral.charging else '',
+            'stale': peripheral.stale,
         })
 
     return entries

@@ -38,7 +38,7 @@ from .formatting import (
 )
 from .i18n import T
 from .mcp_server import start_mcp_server
-from .peripherals import BatteryAlerts, Peripheral, by_charge, peripheral_key
+from .peripherals import BatteryAlerts, Peripheral, ReadingMemory, by_charge, peripheral_key
 from .platforms.battery import read_peripheral_batteries
 from .popup import UsagePopup, new_window_cache
 from .tray_icon import create_icon_image, create_status_image
@@ -148,6 +148,7 @@ class UsageMonitorForClaude:
         # Peripheral batteries, replaced as a whole by battery_loop()
         self.peripherals: list[Peripheral] = []
         self._battery_alerts = BatteryAlerts()
+        self._battery_memory = ReadingMemory()
 
         # Theme state
         self._light_taskbar = taskbar_uses_light_theme()
@@ -1110,8 +1111,12 @@ class UsageMonitorForClaude:
                 time.sleep(1)
 
     def _update_peripherals(self, peripherals: list[Peripheral]) -> None:
-        """Store new battery readings, alert on devices that just ran low and refresh the tooltip."""
-        self.peripherals = peripherals
+        """Store new battery readings, alert on devices that just ran low and refresh the tooltip.
+
+        Alerts look only at the devices that answered; devices that missed
+        this reading keep their last value on screen, marked stale.
+        """
+        self.peripherals = self._battery_memory.update(peripherals, time.time())
         for peripheral in self._battery_alerts.check(peripherals, BATTERY_ALERT_THRESHOLD):
             message = T['notify_battery_low'].format(name=peripheral.name, pct=peripheral.percentage)
             self._notify_or_defer(f'battery_{peripheral_key(peripheral.name)}', message, T['notify_battery_title'])

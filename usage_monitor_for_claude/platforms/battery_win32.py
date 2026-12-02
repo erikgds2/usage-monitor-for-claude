@@ -5,8 +5,9 @@ Battery Reader (Windows)
 Reads peripheral batteries from three local sources, in order of preference:
 
 1. **Logitech HID++ 2.0** - asks mice and keyboards behind a Unifying,
-   LIGHTSPEED or Bolt receiver directly through ``hidapi``.  Windows itself
-   never sees these batteries.
+   LIGHTSPEED or Bolt receiver, plugged in by cable, or paired directly over
+   Bluetooth, through ``hidapi``.  Windows itself never sees most of these
+   batteries.
 2. **Logitech G HUB** - the local websocket G HUB serves on this machine
    (``ws://127.0.0.1:9010``).  Covers headsets that speak a vendor protocol
    of their own.  Read only when G HUB is running.
@@ -43,6 +44,11 @@ _HIDPP_SOFTWARE_ID = 0x0A
 _HIDPP_TIMEOUT_MS = 2000
 # Receiver slots hold up to six devices; 0xFF addresses a device plugged in directly.
 _HIDPP_DEVICE_INDEXES = (1, 2, 3, 4, 5, 6, 0xFF)
+# A Logitech device paired over Bluetooth (MX Master, MX Keys, ...) exposes
+# HID++ in a page of its own, with long reports only, and answers as 0xFF.
+_HIDPP_BLUETOOTH_USAGE_PAGE = 0xFF43
+_HIDPP_BLUETOOTH_LONG_USAGE = 0x0202
+_HIDPP_BLUETOOTH_DEVICE_INDEXES = (0xFF,)
 
 _FEATURE_DEVICE_NAME = 0x0005
 _FEATURE_BATTERY_STATUS = 0x1000
@@ -87,14 +93,20 @@ def _read_hidpp() -> list[Peripheral]:
     except ImportError:
         return []
 
-    interfaces = [info for info in hid.enumerate(_LOGITECH_VENDOR_ID) if info.get('usage_page') == _HIDPP_USAGE_PAGE]
+    all_interfaces = hid.enumerate(_LOGITECH_VENDOR_ID)
+    interfaces = [info for info in all_interfaces if info.get('usage_page') == _HIDPP_USAGE_PAGE]
+    targets: list[tuple[dict[str, Any], bytes | None, tuple[int, ...]]] = []
+    for info in all_interfaces:
+        if info.get('usage_page') == _HIDPP_USAGE_PAGE and info.get('usage') == _HIDPP_LONG_USAGE:
+            targets.append((info, _short_report_path(info, interfaces), _HIDPP_DEVICE_INDEXES))
+        elif info.get('usage_page') == _HIDPP_BLUETOOTH_USAGE_PAGE and info.get('usage') == _HIDPP_BLUETOOTH_LONG_USAGE:
+            targets.append((info, None, _HIDPP_BLUETOOTH_DEVICE_INDEXES))
+
     readings: list[Peripheral] = []
-    for info in interfaces:
-        if info.get('usage') != _HIDPP_LONG_USAGE:
-            continue
-        channel = _HidppChannel(hid, info['path'], _short_report_path(info, interfaces))
+    for info, short_path, device_indexes in targets:
+        channel = _HidppChannel(hid, info['path'], short_path)
         try:
-            for device_index in _HIDPP_DEVICE_INDEXES:
+            for device_index in device_indexes:
                 peripheral = _hidpp_peripheral(channel, device_index)
                 if peripheral is not None:
                     readings.append(peripheral)

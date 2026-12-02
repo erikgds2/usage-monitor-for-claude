@@ -273,3 +273,6 @@ footer {
 }
 
 @keyframes refresh-spin { to { transform: rotate(360deg); } }
+
+/* A device that did not answer the latest reading shows its last value, dimmed. */
+.peripheral-entry.stale { opacity: 0.5; }

@@ -272,11 +272,13 @@ The popup lists the battery level of every wireless device the app can read, and
 
 Where the levels come from on Windows:
 
-- **Logitech mice and keyboards** behind a Unifying, LIGHTSPEED or Bolt receiver are asked directly. A mouse that has gone to sleep does not answer and is left out until you move it.
+- **Logitech mice and keyboards** behind a Unifying, LIGHTSPEED or Bolt receiver, plugged in by cable, or paired over Bluetooth are asked directly.
 - **Logitech G headsets** and other devices managed by Logitech G HUB are read from G HUB while it is running.
 - **Bluetooth devices** appear when Windows reports a battery level for them (the value under Settings > Bluetooth & devices).
 
 On Linux every device battery the kernel publishes in `/sys/class/power_supply` is shown.
+
+A device that stops answering - a mouse asleep after a few minutes without movement, a headset switched off - keeps its last reading, dimmed, for up to six hours. Only a device that answered can trigger the low-battery notification.
 
 Hide the section in the [compact pinned view](#compact-pinned-view) with `"compact_hide": ["peripherals"]`.
 
