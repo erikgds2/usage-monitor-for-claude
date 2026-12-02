@@ -29,6 +29,7 @@ function init(config) {
     document.getElementById('labelPlan').textContent = translations.plan;
     document.getElementById('headingUsage').textContent = translations.usage;
     document.getElementById('headingExtraUsage').textContent = translations.extra_usage;
+    document.getElementById('headingPeripherals').textContent = translations.peripherals;
     document.getElementById('headingClaudeCode').textContent = translations.claude_code;
 
     const changelogLink = document.getElementById('changelogLink');
@@ -56,6 +57,8 @@ function init(config) {
         extraBarContainer: document.getElementById('extraBarContainer'),
         extraFill: document.getElementById('extraFill'),
         extraBalance: document.getElementById('extraBalance'),
+        peripheralSection: document.getElementById('peripheralSection'),
+        peripheralBars: document.getElementById('peripheralBars'),
         installSection: document.getElementById('installSection'),
         installRows: document.getElementById('installRows'),
         statusSection: document.getElementById('statusSection'),
@@ -248,13 +251,20 @@ function updateData(data) {
         els.extraBalance.style.display = data.extra.balance_text ? '' : 'none';
     }
 
+    const peripherals = data.peripherals || [];
+    const peripheralsVisible = !!peripherals.length && !compactHidden('peripherals');
+    els.peripheralSection.classList.toggle('visible', peripheralsVisible);
+    if (peripherals.length) {
+        els.peripheralBars.replaceChildren(...peripherals.map(createPeripheralElement));
+    }
+
     const hasInstalls = !!data.installations?.length;
     const installsVisible = hasInstalls && !compactHidden('claude_code');
     els.installSection.classList.toggle('visible', installsVisible);
 
     // The "Usage" heading only labels the bars against the other sections;
     // when the usage bars stand alone, drop the now-redundant heading.
-    els.headingUsage.style.display = (hasUsage && !accountVisible && !extraVisible && !installsVisible) ? 'none' : '';
+    els.headingUsage.style.display = (hasUsage && !accountVisible && !extraVisible && !peripheralsVisible && !installsVisible) ? 'none' : '';
 
     if (hasInstalls) {
         els.installRows.replaceChildren(...data.installations.map((inst) => {
@@ -510,6 +520,35 @@ function updateBarElement(div, entry) {
     } else if (resetEl) {
         resetEl.remove();
     }
+}
+
+/**
+ * Create one battery row: device name, percentage and a bar that turns
+ * red at or below the alert threshold.
+ *
+ * @param {object} entry - Peripheral entry from _peripheral_entries().
+ */
+function createPeripheralElement(entry) {
+    const div = document.createElement('div');
+    div.className = 'usage-entry peripheral-entry';
+    div.dataset.key = entry.key;
+
+    const header = createEntryHeader(entry);
+    if (entry.charging_text) {
+        header.querySelector('.bar-pct').textContent = `⚡ ${entry.pct_text}`;
+        header.querySelector('.bar-pct').title = entry.charging_text;
+    }
+
+    const container = document.createElement('div');
+    container.className = 'bar-container';
+    const fill = document.createElement('div');
+    fill.className = 'bar-fill';
+    fill.classList.toggle('warn', entry.warn);
+    fill.style.width = `${entry.fill_pct * 100}%`;
+    container.appendChild(fill);
+
+    div.append(header, container);
+    return div;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';

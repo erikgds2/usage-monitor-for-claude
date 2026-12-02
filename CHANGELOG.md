@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Peripheral batteries - the detail popup shows the battery level of your wireless mouse, keyboard, headset and Bluetooth devices, the tooltip names the emptiest one, and a notification warns you once a device drops to 30% (adjustable via `battery_alert_threshold`). Logitech devices are read through their receiver or Logitech G HUB, Bluetooth devices through Windows, and on Linux through the kernel
+
 ### Fixed
 
 - A used-up weekly limit for a single model, such as Fable or Sonnet, no longer turns the tray icon into "✕" or "$" as if your whole plan were blocked, and no longer holds back the "quota reset" notification of your other quotas - the icon keeps showing your usage, with a full red bar for the used-up limit (thanks to [@VictorZakharov](https://github.com/VictorZakharov) for the contribution)

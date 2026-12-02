@@ -28,6 +28,7 @@ from .platforms import show_warning_box, system_time_format
 __all__ = [
     'ACTIVE_SCHEDULE', 'ACTIVE_SCHEDULE_FIELDS',
     'ALERT_EXTRA_USAGE_SPENT', 'ALERT_TIME_AWARE', 'ALERT_TIME_AWARE_BELOW',
+    'BATTERY_ALERT_THRESHOLD', 'BATTERY_MONITOR', 'BATTERY_POLL_INTERVAL',
     'BAR_BG', 'BAR_DIVIDER', 'BAR_FG', 'BAR_FG_WARN', 'BAR_MARKER', 'BG',
     'CLI_COMMAND', 'COMPACT_HIDE', 'CURRENCY_SYMBOL',
     'FG', 'FG_DIM', 'FG_HEADING', 'FG_LINK', 'FORECAST_CHART',
@@ -49,18 +50,19 @@ _NUMERIC_BOUNDS: dict[str, int] = {
     'max_backoff': 1,
     'idle_pause': 0,
     'idle_interval': 1,
+    'battery_poll_interval': 30,
 }
 _COLOR_KEYS = frozenset({'bg', 'fg', 'fg_dim', 'fg_heading', 'fg_link', 'bar_bg', 'bar_fg', 'bar_fg_warn', 'bar_divider', 'bar_marker'})
 _ICON_KEYS = frozenset({'icon_light', 'icon_dark'})
 _THRESHOLD_KEY_PREFIX = 'alert_thresholds_'
-_PERCENT_KEYS = frozenset({'alert_time_aware_below'})
+_PERCENT_KEYS = frozenset({'alert_time_aware_below', 'battery_alert_threshold'})
 _STRING_KEYS = frozenset({'currency_symbol', 'language'})
 _VALID_TIME_FORMATS = frozenset({'24h', '12h'})
 _VALID_ICON_STYLES = frozenset({'number+bars', 'numbers'})
 _COMMAND_KEYS = frozenset({
     'quick_action_command', 'on_double_click_command', 'on_reset_command', 'on_startup_command', 'on_threshold_command',
 })
-_BOOL_KEYS = frozenset({'alert_time_aware', 'forecast_chart', 'mcp_server', 'notify_claude_update'})
+_BOOL_KEYS = frozenset({'alert_time_aware', 'battery_monitor', 'forecast_chart', 'mcp_server', 'notify_claude_update'})
 _STRING_LIST_KEYS = frozenset({'tooltip_fields', 'compact_hide'})
 _WILDCARD_STRING_LIST_KEYS = frozenset({'popup_fields'})
 _VALID_BAR_MODES = frozenset({'utilization', 'overage'})
@@ -474,6 +476,13 @@ NOTIFY_CLAUDE_UPDATE: bool = _S.get('notify_claude_update', True)
 # Serve the local channel the --mcp bridge connects to.  Off by default, so an
 # installation that never registered the MCP server opens no IPC endpoint.
 MCP_SERVER: bool = _S.get('mcp_server', False)
+
+# Battery levels of wireless peripherals (Logitech receivers, G HUB devices,
+# Bluetooth): shown in the popup and tooltip, with a notification once a
+# device drops to the threshold
+BATTERY_MONITOR: bool = _S.get('battery_monitor', True)
+BATTERY_ALERT_THRESHOLD: int = round(_S.get('battery_alert_threshold', 30))
+BATTERY_POLL_INTERVAL: int = _S.get('battery_poll_interval', 300)
 
 # Currency
 

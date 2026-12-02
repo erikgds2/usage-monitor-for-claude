@@ -13,6 +13,12 @@ The application communicates exclusively with `api.anthropic.com` to retrieve yo
 data and, when extra usage is enabled for your account, your prepaid credit balance while the detail
 popup is open. No other network connections are made.
 
+To show peripheral batteries, the application also talks to devices on the machine itself: it sends HID++
+battery requests to Logitech receivers over USB, reads the battery level Windows stores for Bluetooth
+devices, and, when Logitech G HUB is running, asks its local websocket on `127.0.0.1:9010` for the
+battery of the devices it manages. None of this leaves the computer. Set `battery_monitor` to `false`
+to turn it off. On Linux the levels are read from `/sys/class/power_supply`.
+
 The [MCP server](docs/mcp-server.md) lets Claude Code and Claude Desktop read your usage percentages and
 reset times. It is off unless you turn it on with the `mcp_server` setting. Claude starts the application
 a second time with `--mcp`, and that process asks the running application over a channel of the

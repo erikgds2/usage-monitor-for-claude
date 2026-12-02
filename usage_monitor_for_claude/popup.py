@@ -29,9 +29,10 @@ from .formatting import (
     divider_positions, elapsed_pct, expand_popup_fields, field_period, format_credits, popup_label, resolve_icon_fields, time_until,
 )
 from .i18n import T
+from .peripherals import Peripheral
 from .platforms.popup import REUSE_WINDOW, WINDOW_KWARGS, PopupHost, popup_url
 from .settings import (
-    BAR_BG, BAR_DIVIDER, BAR_FG, BAR_FG_WARN, BAR_MARKER, BG, COMPACT_HIDE, FG, FG_DIM, FG_HEADING, FG_LINK, FORECAST_CHART, ICON_FIELDS, POPUP_FIELDS,
+    BATTERY_ALERT_THRESHOLD, BAR_BG, BAR_DIVIDER, BAR_FG, BAR_FG_WARN, BAR_MARKER, BG, COMPACT_HIDE, FG, FG_DIM, FG_HEADING, FG_LINK, FORECAST_CHART, ICON_FIELDS, POPUP_FIELDS,
 )
 
 _POPUP_DIR = Path(__file__).parent / 'popup'
@@ -112,8 +113,25 @@ def _prepaid_balance_text(prepaid: dict[str, Any] | None) -> str:
     return T['extra_usage_balance'].format(balance=balance)
 
 
+def _peripheral_entries(peripherals: list[Peripheral]) -> list[dict[str, Any]]:
+    """Return one popup row per peripheral, marked as a warning at or below the alert threshold."""
+    entries = []
+    for peripheral in peripherals:
+        entries.append({
+            'key': peripheral.name,
+            'label': peripheral.name,
+            'pct_text': f'{peripheral.percentage}%',
+            'fill_pct': max(0.0, min(1.0, peripheral.percentage / 100)),
+            'warn': not peripheral.charging and peripheral.percentage <= BATTERY_ALERT_THRESHOLD,
+            'charging_text': T['battery_charging'] if peripheral.charging else '',
+        })
+
+    return entries
+
+
 def _snapshot_to_dict(
     snap: CacheSnapshot, installations: list[dict[str, str]] | None = None, next_poll_time: float | None = None,
+    peripherals: list[Peripheral] | None = None,
 ) -> dict[str, Any]:
     """Convert a CacheSnapshot to a JSON-serializable dict for the popup JS.
 
@@ -125,6 +143,8 @@ def _snapshot_to_dict(
         Pre-computed installation list, or None to detect now.
     next_poll_time : float or None
         Unix timestamp of the next scheduled API poll.
+    peripherals : list of Peripheral or None
+        Latest peripheral battery readings.
     """
     # Profile - truthiness check (not `is not None`): hides the account section when the API
     # returns an empty or incomplete response, instead of rendering empty Email/Plan fields.
@@ -227,12 +247,13 @@ def _snapshot_to_dict(
         'profile': profile,
         'usage': usage,
         'extra': extra,
+        'peripherals': _peripheral_entries(peripherals or []),
         'installations': installations,
         'status': status,
     }
 
 
-def _init_config(snap: CacheSnapshot, next_poll_time: float | None = None) -> dict[str, Any]:
+def _init_config(snap: CacheSnapshot, next_poll_time: float | None = None, peripherals: list[Peripheral] | None = None) -> dict[str, Any]:
     """Build the config object passed to JS ``init()`` after the page loads."""
     return {
         'colors': {
@@ -241,7 +262,7 @@ def _init_config(snap: CacheSnapshot, next_poll_time: float | None = None) -> di
         },
         't': {
             'title': T['popup_title'], 'account': T['account'], 'email': T['email'], 'plan': T['plan'],
-            'usage': T['usage'], 'extra_usage': T['extra_usage'], 'forecast_now': T['forecast_now'],
+            'usage': T['usage'], 'extra_usage': T['extra_usage'], 'peripherals': T['peripherals'], 'forecast_now': T['forecast_now'],
             'claude_code': T['claude_code'], 'changelog': T['changelog'],
             'refresh': T['refresh'],
             'pin_popup': T['pin_popup'], 'unpin_popup': T['unpin_popup'],
@@ -253,7 +274,7 @@ def _init_config(snap: CacheSnapshot, next_poll_time: float | None = None) -> di
         },
         'app_version': __version__,
         'compact_hide': COMPACT_HIDE,
-        'data': _snapshot_to_dict(snap, next_poll_time=next_poll_time),
+        'data': _snapshot_to_dict(snap, next_poll_time=next_poll_time, peripherals=peripherals),
     }
 
 
@@ -473,7 +494,7 @@ class UsagePopup:
 
     def _initialise(self) -> None:
         """Inject the config, then size and show the window."""
-        config = _init_config(self.app.cache.snapshot, next_poll_time=self.app._next_poll_time)
+        config = _init_config(self.app.cache.snapshot, next_poll_time=self.app._next_poll_time, peripherals=self.app.peripherals)
         self._window.evaluate_js(f'init({json.dumps(config)})')
 
         self._host.prepare()
@@ -578,6 +599,7 @@ class UsagePopup:
         """Poll for data changes and push updates to the popup."""
         cached_installations = [{'name': i.name, 'version': i.version} for i in find_installations()]
         last_next_poll_time = self.app._next_poll_time
+        last_peripherals = self.app.peripherals
         last_refresh_state: tuple[str | None, float | None] | None = None
         while self._running:
             time.sleep(self._CHECK_MS / 1000)
@@ -586,17 +608,19 @@ class UsagePopup:
             try:
                 snap = self.app.cache.snapshot
                 next_poll_time = self.app._next_poll_time
+                peripherals = self.app.peripherals
                 retry_at = snap.manual_refresh_retry_at
                 refresh_state = (snap.manual_refresh_reason, round(retry_at, 0) if retry_at is not None else None)
                 if (
                     snap.version == self._last_version
                     and next_poll_time == last_next_poll_time
                     and refresh_state == last_refresh_state
+                    and peripherals == last_peripherals
                 ):
                     continue
                 if snap.version != self._last_version:
                     cached_installations = [{'name': i.name, 'version': i.version} for i in find_installations()]
-                data = _snapshot_to_dict(snap, installations=cached_installations, next_poll_time=next_poll_time)
+                data = _snapshot_to_dict(snap, installations=cached_installations, next_poll_time=next_poll_time, peripherals=peripherals)
                 self._window.evaluate_js(f'updateData({json.dumps(data)})')
                 # Commit the markers only after a successful push, so a failed
                 # update is retried on the next tick instead of being skipped
@@ -604,6 +628,7 @@ class UsagePopup:
                 self._last_version = snap.version
                 last_next_poll_time = next_poll_time
                 last_refresh_state = refresh_state
+                last_peripherals = peripherals
             except Exception:
                 # A transient failure (snapshot conversion, filesystem scan,
                 # one-off evaluate_js hiccup) must not end the update stream -

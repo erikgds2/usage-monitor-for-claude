@@ -188,7 +188,7 @@ Must be an array of non-empty strings. Duplicates are silently removed. Unknown 
 
 Entries can be either a **section key** or a **usage field name**:
 
-**Section keys:** `account` (email and plan), `extra_usage` (paid overage bar and prepaid credit balance), `claude_code` (installed versions), `status` (the footer with the update time). The usage bar section itself cannot be hidden as a whole - hide individual bars by their field name instead. When nothing but the usage bars is left, the "Usage" heading is dropped automatically.
+**Section keys:** `account` (email and plan), `extra_usage` (paid overage bar and prepaid credit balance), `peripherals` (battery levels), `claude_code` (installed versions), `status` (the footer with the update time). The usage bar section itself cannot be hidden as a whole - hide individual bars by their field name instead. When nothing but the usage bars is left, the "Usage" heading is dropped automatically.
 
 **Usage field names:** any quota field, e.g. `five_hour`, `seven_day`, `seven_day_sonnet`, `seven_day_opus`, `seven_day_cowork`, `seven_day_oauth_apps`. This hides that single bar from the [`popup_fields`](#popup-fields) selection while the popup is pinned.
 
@@ -251,6 +251,34 @@ The icon text turns into `✕` when a quota shown in the icon is used up, or `$`
     "icon_fields": ["five_hour", "seven_day_sonnet"]
 }
 ```
+
+## Peripheral batteries
+
+The popup lists the battery level of every wireless device the app can read, and the tooltip names the emptiest one. When a device that is not charging drops to `battery_alert_threshold` percent, you get one notification. It alerts again only after the device has charged or climbed 5 points above the threshold.
+
+```json
+{
+    "battery_monitor": true,
+    "battery_alert_threshold": 30,
+    "battery_poll_interval": 300
+}
+```
+
+| Setting | Default | Description |
+|---|---|---|
+| `battery_monitor` | `true` | Read peripheral batteries at all |
+| `battery_alert_threshold` | `30` | Level in percent (1-100) at or below which a device is reported and drawn red |
+| `battery_poll_interval` | `300` | Seconds between readings (at least 30) |
+
+Where the levels come from on Windows:
+
+- **Logitech mice and keyboards** behind a Unifying, LIGHTSPEED or Bolt receiver are asked directly. A mouse that has gone to sleep does not answer and is left out until you move it.
+- **Logitech G headsets** and other devices managed by Logitech G HUB are read from G HUB while it is running.
+- **Bluetooth devices** appear when Windows reports a battery level for them (the value under Settings > Bluetooth & devices).
+
+On Linux every device battery the kernel publishes in `/sys/class/power_supply` is shown.
+
+Hide the section in the [compact pinned view](#compact-pinned-view) with `"compact_hide": ["peripherals"]`.
 
 ## Event commands
 

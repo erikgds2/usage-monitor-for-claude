@@ -16,8 +16,9 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 from usage_monitor_for_claude.cache import CacheSnapshot
+from usage_monitor_for_claude.peripherals import Peripheral
 from usage_monitor_for_claude.popup import (
-    PopupWindowCache, UsagePopup, _init_config, _readable_identifier, _snapshot_to_dict, _usage_entries, new_window_cache,
+    PopupWindowCache, UsagePopup, _init_config, _peripheral_entries, _readable_identifier, _snapshot_to_dict, _usage_entries, new_window_cache,
 )
 
 
@@ -735,9 +736,9 @@ class TestSnapshotToDict(unittest.TestCase):
     # -- top-level dict structure --
 
     def test_all_top_level_keys_present(self):
-        """Result always has profile, usage, extra, installations, status."""
+        """Result always has profile, usage, extra, peripherals, installations, status."""
         result = _snapshot_to_dict(_snap(), installations=[])
-        self.assertEqual(set(result.keys()), {'profile', 'usage', 'extra', 'installations', 'status'})
+        self.assertEqual(set(result.keys()), {'profile', 'usage', 'extra', 'peripherals', 'installations', 'status'})
 
 
 # ---------------------------------------------------------------------------
@@ -811,7 +812,7 @@ class TestInitConfig(unittest.TestCase):
         snap = _snap(profile={'account': {'email': 'a@b.com'}, 'organization': {}})
         config = _init_config(snap)
         self.assertEqual(config['data']['profile']['email'], 'a@b.com')
-        self.assertEqual(set(config['data'].keys()), {'profile', 'usage', 'extra', 'installations', 'status'})
+        self.assertEqual(set(config['data'].keys()), {'profile', 'usage', 'extra', 'peripherals', 'installations', 'status'})
 
 
 # ---------------------------------------------------------------------------
@@ -1493,3 +1494,38 @@ class TestPopupApiRefresh(unittest.TestCase):
         serialize.assert_not_called()
         find.assert_not_called()
         self.assertIsNone(result)
+
+
+# ---------------------------------------------------------------------------
+# Peripherals
+# ---------------------------------------------------------------------------
+
+class TestPeripheralEntries(unittest.TestCase):
+    """Tests for the peripheral rows in the popup payload."""
+
+    def test_rows_in_payload(self):
+        with patch('usage_monitor_for_claude.popup.BATTERY_ALERT_THRESHOLD', 30):
+            result = _snapshot_to_dict(_snap(), installations=[], peripherals=[Peripheral('G305', 25), Peripheral('G522', 70)])
+
+        self.assertEqual([(row['label'], row['pct_text'], row['warn']) for row in result['peripherals']], [('G305', '25%', True), ('G522', '70%', False)])
+        self.assertEqual(result['peripherals'][1]['fill_pct'], 0.7)
+
+    def test_charging_device_not_a_warning(self):
+        with patch('usage_monitor_for_claude.popup.BATTERY_ALERT_THRESHOLD', 30):
+            row = _peripheral_entries([Peripheral('G305', 10, charging=True)])[0]
+
+        self.assertFalse(row['warn'])
+        self.assertTrue(row['charging_text'])
+
+    def test_threshold_is_inclusive(self):
+        with patch('usage_monitor_for_claude.popup.BATTERY_ALERT_THRESHOLD', 30):
+            self.assertTrue(_peripheral_entries([Peripheral('G305', 30)])[0]['warn'])
+
+    def test_no_peripherals_gives_empty_list(self):
+        self.assertEqual(_snapshot_to_dict(_snap(), installations=[])['peripherals'], [])
+
+    def test_init_config_carries_peripherals(self):
+        config = _init_config(_snap(), peripherals=[Peripheral('G522', 70)])
+
+        self.assertEqual(config['data']['peripherals'][0]['label'], 'G522')
+        self.assertIn('peripherals', config['t'])

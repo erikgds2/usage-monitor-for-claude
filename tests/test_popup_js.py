@@ -111,6 +111,7 @@ function makeEls() {
         'accountSection', 'emailRow', 'emailValue', 'planRow', 'planValue',
         'usageSection', 'headingUsage', 'usageBars',
         'extraSection', 'extraSpent', 'extraPct', 'extraBarContainer', 'extraFill', 'extraBalance',
+        'peripheralSection', 'peripheralBars',
         'installSection', 'installRows', 'statusSection', 'statusText',
     ];
     return Object.fromEntries(names.map((name) => [name, document.createElement('div')]));
@@ -519,6 +520,54 @@ console.log(JSON.stringify({
             'text': 'Rate limited', 'title': 'Rate limited',
             'tooltip': 'Rate limit: retry in 8s', 'error': True, 'disabled': True,
         })
+
+
+class TestPeripheralSection(unittest.TestCase):
+
+    def test_rows_rendered_with_warning_and_charging(self):
+        result = _run_scenario('''
+els = makeEls();
+updateData({ profile: null, usage: [], extra: null, installations: [], status: null, peripherals: [
+    { key: 'G305', label: 'G305', pct_text: '25%', fill_pct: 0.25, warn: true, charging_text: '' },
+    { key: 'G522', label: 'G522', pct_text: '70%', fill_pct: 0.7, warn: false, charging_text: 'Charging' },
+] });
+const rows = els.peripheralBars.children;
+console.log(JSON.stringify({
+    visible: els.peripheralSection.classList.contains('visible'),
+    count: rows.length,
+    firstWarn: rows[0].querySelector('.bar-fill').classList.contains('warn'),
+    firstWidth: rows[0].querySelector('.bar-fill').style.width,
+    firstPct: rows[0].querySelector('.bar-pct').textContent,
+    secondPct: rows[1].querySelector('.bar-pct').textContent,
+    secondTitle: rows[1].querySelector('.bar-pct').title,
+}));
+''')
+        self.assertEqual(result, {
+            'visible': True, 'count': 2, 'firstWarn': True, 'firstWidth': '25%',
+            'firstPct': '25%', 'secondPct': '⚡ 70%', 'secondTitle': 'Charging',
+        })
+
+    def test_section_hidden_without_peripherals(self):
+        result = _run_scenario('''
+els = makeEls();
+updateData({ profile: null, usage: [], extra: null, installations: [], status: null, peripherals: [] });
+const empty = els.peripheralSection.classList.contains('visible');
+updateData({ profile: null, usage: [], extra: null, installations: [], status: null });
+console.log(JSON.stringify({ empty, missing: els.peripheralSection.classList.contains('visible') }));
+''')
+        self.assertEqual(result, {'empty': False, 'missing': False})
+
+    def test_hidden_in_compact_view(self):
+        result = _run_scenario('''
+els = makeEls();
+compactHide = ['peripherals'];
+popupPinned = true;
+updateData({ profile: null, usage: [], extra: null, installations: [], status: null, peripherals: [
+    { key: 'G522', label: 'G522', pct_text: '70%', fill_pct: 0.7, warn: false, charging_text: '' },
+] });
+console.log(JSON.stringify({ visible: els.peripheralSection.classList.contains('visible') }));
+''')
+        self.assertEqual(result, {'visible': False})
 
 
 if __name__ == '__main__':

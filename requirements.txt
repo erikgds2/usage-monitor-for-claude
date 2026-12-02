@@ -3,4 +3,6 @@ Pillow
 requests
 truststore
 pywebview
+hidapi
+websocket-client
 pyinstaller

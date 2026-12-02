@@ -78,5 +78,10 @@
     "status_next_update": "Próx. actualiz.: {duration}",
     "status_refreshing": "Actualizando...",
     "already_running": "Usage Monitor for Claude v{running_version} ya se está ejecutando.\n\n¿Desea reemplazar la instancia en ejecución?",
-    "replace_failed": "No se pudo reemplazar la instancia en ejecución.\n\nCiérrela manualmente e inténtelo de nuevo."
+    "replace_failed": "No se pudo reemplazar la instancia en ejecución.\n\nCiérrela manualmente e inténtelo de nuevo.",
+    "peripherals": "PERIFÉRICOS",
+    "notify_battery_title": "Batería baja",
+    "notify_battery_low": "{name}: queda {pct}% de batería.",
+    "tooltip_battery": "Batería {name}: {pct}%",
+    "battery_charging": "Cargando"
 }

@@ -19,6 +19,7 @@ from usage_monitor_for_claude.app import (
 )
 from usage_monitor_for_claude.cache import UpdateResult, UsageCache
 from usage_monitor_for_claude.claude_cli import RefreshResult
+from usage_monitor_for_claude.peripherals import Peripheral
 
 
 def _make_app(thresholds: list[float] | None = None) -> UsageMonitorForClaude:
@@ -4037,6 +4038,84 @@ class TestManualRefresh(unittest.TestCase):
             app.on_refresh()
         worker.assert_called_once_with(target=app.refresh_now, daemon=True)
         worker.return_value.start.assert_called_once_with()
+
+
+class TestPeripheralBatteries(unittest.TestCase):
+    """Tests for _update_peripherals(): low-battery alerts and the tooltip line."""
+
+    def setUp(self):
+        self.app = _make_app()
+
+    def tearDown(self):
+        _cleanup(self.app)
+
+    def test_low_battery_notifies_once(self):
+        with patch('usage_monitor_for_claude.app.BATTERY_ALERT_THRESHOLD', 30):
+            self.app._update_peripherals([Peripheral('G305', 25), Peripheral('G522', 70)])
+            self.app._update_peripherals([Peripheral('G305', 24), Peripheral('G522', 70)])
+
+        self.app.icon.notify.assert_called_once()
+        self.assertIn('G305', self.app.icon.notify.call_args[0][0])
+        self.assertIn('25%', self.app.icon.notify.call_args[0][0])
+
+    def test_no_notification_above_threshold(self):
+        with patch('usage_monitor_for_claude.app.BATTERY_ALERT_THRESHOLD', 30):
+            self.app._update_peripherals([Peripheral('G305', 31)])
+
+        self.app.icon.notify.assert_not_called()
+
+    def test_notification_deferred_while_away(self):
+        with patch('usage_monitor_for_claude.app.BATTERY_ALERT_THRESHOLD', 30), \
+             patch('usage_monitor_for_claude.app.is_workstation_locked', return_value=True):
+            self.app._update_peripherals([Peripheral('G305', 10)])
+
+        self.app.icon.notify.assert_not_called()
+        self.assertEqual(len(self.app._deferred_notifications), 1)
+
+    def test_readings_stored(self):
+        readings = [Peripheral('G522', 70)]
+        self.app._update_peripherals(readings)
+
+        self.assertEqual(self.app.peripherals, readings)
+
+    @patch('usage_monitor_for_claude.app.create_icon_image')
+    def test_tooltip_ends_with_lowest_battery(self, _icon):
+        self.app._last_response = {'five_hour': {'utilization': 10, 'resets_at': ''}}
+        self.app._update_peripherals([Peripheral('G522', 70), Peripheral('G515 LS TKL', 59)])
+
+        self.assertTrue(self.app.icon.title.endswith('G515 LS TKL: 59%'), self.app.icon.title)
+
+    @patch('usage_monitor_for_claude.app.create_icon_image')
+    def test_tooltip_without_peripherals_has_no_battery_line(self, _icon):
+        self.app._last_response = {'five_hour': {'utilization': 10, 'resets_at': ''}}
+        self.app._render_tray()
+        without = self.app.icon.title
+
+        self.app._update_peripherals([Peripheral('G522', 70)])
+
+        self.assertEqual(self.app.icon.title, without + '\n' + self.app.icon.title.split('\n')[-1])
+        self.assertNotIn('G522', without)
+
+    def test_tray_not_rendered_before_first_usage_response(self):
+        with patch.object(self.app, '_render_tray') as render:
+            self.app._update_peripherals([Peripheral('G522', 70)])
+
+        render.assert_not_called()
+
+    def test_battery_loop_survives_reader_failure(self):
+        """A reader that raises costs one reading, not the loop."""
+        calls = []
+
+        def failing_reader():
+            calls.append(1)
+            self.app.running = False
+            raise OSError('device vanished')
+
+        with patch('usage_monitor_for_claude.app.read_peripheral_batteries', side_effect=failing_reader), \
+             patch('usage_monitor_for_claude.app.traceback.print_exc'):
+            self.app.battery_loop()
+
+        self.assertEqual(calls, [1])
 
 
 if __name__ == '__main__':

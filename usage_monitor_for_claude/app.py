@@ -27,7 +27,7 @@ from .platforms import (
     show_notification, sync_autostart_path, taskbar_uses_light_theme, watch_theme_change,
 )
 from .settings import (
-    ALERT_EXTRA_USAGE_SPENT, ALERT_TIME_AWARE, ALERT_TIME_AWARE_BELOW, ICON_FIELDS, IDLE_INTERVAL, IDLE_PAUSE, MCP_SERVER,
+    ALERT_EXTRA_USAGE_SPENT, ALERT_TIME_AWARE, ALERT_TIME_AWARE_BELOW, BATTERY_ALERT_THRESHOLD, BATTERY_MONITOR, BATTERY_POLL_INTERVAL, ICON_FIELDS, IDLE_INTERVAL, IDLE_PAUSE, MCP_SERVER,
     NOTIFY_CLAUDE_UPDATE, ON_RESET_COMMAND, ON_STARTUP_COMMAND, ON_THRESHOLD_COMMAND, POLL_ERROR, POLL_FAST,
     POLL_FAST_EXTRA, POLL_INTERVAL, POPUP_FIELDS, QUICK_ACTION_COMMAND, get_alert_thresholds,
 )
@@ -37,6 +37,8 @@ from .formatting import (
 )
 from .i18n import T
 from .mcp_server import start_mcp_server
+from .peripherals import BatteryAlerts, Peripheral, lowest_battery, peripheral_key
+from .platforms.battery import read_peripheral_batteries
 from .popup import UsagePopup, new_window_cache
 from .tray_icon import create_icon_image, create_status_image
 
@@ -139,6 +141,10 @@ class UsageMonitorForClaude:
         # Keeps the popup window between openings (None where windows are not reused).
         self._popup_windows = new_window_cache()
         self._next_poll_time: float | None = None
+
+        # Peripheral batteries, replaced as a whole by battery_loop()
+        self.peripherals: list[Peripheral] = []
+        self._battery_alerts = BatteryAlerts()
 
         # Theme state
         self._light_taskbar = taskbar_uses_light_theme()
@@ -423,7 +429,12 @@ class UsageMonitorForClaude:
                 extra_usage_available=extra_usage_available,
                 top_blocks_all=blocks_all_usage(top_field, top_entry), bottom_blocks_all=blocks_all_usage(bottom_field, bottom_entry),
             )
-        self.icon.title = fit_tooltip(self._tooltip_prefix + format_tooltip(data), TOOLTIP_MAX_LENGTH)
+        tooltip = self._tooltip_prefix + format_tooltip(data)
+        # Last line, so it is the first one fit_tooltip() drops when space runs out.
+        lowest = lowest_battery(self.peripherals)
+        if lowest is not None:
+            tooltip += '\n' + T['tooltip_battery'].format(name=lowest.name, pct=lowest.percentage)
+        self.icon.title = fit_tooltip(tooltip, TOOLTIP_MAX_LENGTH)
 
     def _on_theme_changed(self) -> None:
         """Re-render the tray icon when the Windows theme changes."""
@@ -1074,6 +1085,34 @@ class UsageMonitorForClaude:
                     self._next_poll_time = target
                 throttled_seen = throttled_now
 
+    # Peripheral batteries
+
+    def battery_loop(self) -> None:
+        """Read peripheral batteries every ``BATTERY_POLL_INTERVAL`` seconds until the app quits.
+
+        Runs on its own thread: a reading talks to wireless devices that can
+        take a second each to answer, which must never delay the usage poll.
+        """
+        while self.running:
+            try:
+                self._update_peripherals(read_peripheral_batteries())
+            except Exception:
+                # A device or driver failing in an unexpected way only costs
+                # this reading; the next one is tried as usual.
+                traceback.print_exc()
+            deadline = time.time() + BATTERY_POLL_INTERVAL
+            while self.running and time.time() < deadline:
+                time.sleep(1)
+
+    def _update_peripherals(self, peripherals: list[Peripheral]) -> None:
+        """Store new battery readings, alert on devices that just ran low and refresh the tooltip."""
+        self.peripherals = peripherals
+        for peripheral in self._battery_alerts.check(peripherals, BATTERY_ALERT_THRESHOLD):
+            message = T['notify_battery_low'].format(name=peripheral.name, pct=peripheral.percentage)
+            self._notify_or_defer(f'battery_{peripheral_key(peripheral.name)}', message, T['notify_battery_title'])
+        if self._last_response:
+            self._render_tray()
+
     # Lifecycle
 
     def _on_icon_ready(self, icon: Any) -> None:
@@ -1087,6 +1126,8 @@ class UsageMonitorForClaude:
             threading.Thread(target=watch_theme_change, args=(self._on_theme_changed,), daemon=True).start()
             if MCP_SERVER:
                 start_mcp_server(lambda: self.cache.snapshot)
+            if BATTERY_MONITOR:
+                threading.Thread(target=self.battery_loop, daemon=True).start()
             self.poll_loop()
         except Exception:
             crash_log(traceback.format_exc())
