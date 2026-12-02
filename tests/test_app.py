@@ -4079,11 +4079,27 @@ class TestPeripheralBatteries(unittest.TestCase):
         self.assertEqual(self.app.peripherals, readings)
 
     @patch('usage_monitor_for_claude.app.create_icon_image')
-    def test_tooltip_ends_with_lowest_battery(self, _icon):
+    def test_tooltip_lists_every_device_emptiest_first(self, _icon):
         self.app._last_response = {'five_hour': {'utilization': 10, 'resets_at': ''}}
-        self.app._update_peripherals([Peripheral('G522', 70), Peripheral('G515 LS TKL', 59)])
+        self.app._update_peripherals([Peripheral('G522', 70), Peripheral('G515 LS TKL', 59), Peripheral('G305', 80)])
 
-        self.assertTrue(self.app.icon.title.endswith('G515 LS TKL: 59%'), self.app.icon.title)
+        lines = self.app.icon.title.split('\n')
+        self.assertTrue(lines[-3].endswith('G515 LS TKL: 59%'), lines)
+        self.assertTrue(lines[-2].endswith('G522: 70%'), lines)
+        self.assertTrue(lines[-1].endswith('G305: 80%'), lines)
+
+    @patch('usage_monitor_for_claude.app.create_icon_image')
+    def test_tooltip_drops_fullest_devices_when_too_long(self, _icon):
+        """The Windows tooltip limit cuts battery lines from the fullest end, never the usage lines."""
+        self.app._last_response = {'five_hour': {'utilization': 10, 'resets_at': ''}}
+        many = [Peripheral(f'Device number {index}', 10 + index) for index in range(10)]
+        with patch('usage_monitor_for_claude.app.TOOLTIP_MAX_LENGTH', 128):
+            self.app._update_peripherals(many)
+
+        title = self.app.icon.title
+        self.assertLessEqual(len(title), 128)
+        self.assertIn('Device number 0: 10%', title)
+        self.assertNotIn('Device number 9', title)
 
     @patch('usage_monitor_for_claude.app.create_icon_image')
     def test_tooltip_without_peripherals_has_no_battery_line(self, _icon):

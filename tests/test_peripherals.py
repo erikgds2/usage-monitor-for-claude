@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from usage_monitor_for_claude.peripherals import BATTERY_REARM_MARGIN, BatteryAlerts, Peripheral, lowest_battery, merge_peripherals, peripheral_key
+from usage_monitor_for_claude.peripherals import BATTERY_REARM_MARGIN, BatteryAlerts, Peripheral, by_charge, merge_peripherals, peripheral_key
 from usage_monitor_for_claude.platforms import battery_linux
 
 
@@ -52,21 +52,20 @@ class TestMergePeripherals(unittest.TestCase):
         self.assertEqual(merge_peripherals(), [])
 
 
-class TestLowestBattery(unittest.TestCase):
+class TestByCharge(unittest.TestCase):
 
-    def test_returns_least_charged(self):
-        lowest = lowest_battery([Peripheral('a', 80), Peripheral('b', 20), Peripheral('c', 50)])
+    def test_emptiest_first(self):
+        ordered = by_charge([Peripheral('a', 80), Peripheral('b', 20), Peripheral('c', 50)])
 
-        self.assertEqual(lowest.name, 'b')
+        self.assertEqual([p.name for p in ordered], ['b', 'c', 'a'])
 
-    def test_charging_devices_ignored(self):
-        lowest = lowest_battery([Peripheral('a', 5, charging=True), Peripheral('b', 40)])
+    def test_charging_devices_last(self):
+        ordered = by_charge([Peripheral('a', 5, charging=True), Peripheral('b', 40)])
 
-        self.assertEqual(lowest.name, 'b')
+        self.assertEqual([p.name for p in ordered], ['b', 'a'])
 
-    def test_none_when_empty_or_all_charging(self):
-        self.assertIsNone(lowest_battery([]))
-        self.assertIsNone(lowest_battery([Peripheral('a', 5, charging=True)]))
+    def test_empty(self):
+        self.assertEqual(by_charge([]), [])
 
 
 class TestBatteryAlerts(unittest.TestCase):

@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-__all__ = ['BATTERY_REARM_MARGIN', 'BatteryAlerts', 'Peripheral', 'lowest_battery', 'merge_peripherals', 'peripheral_key']
+__all__ = ['BATTERY_REARM_MARGIN', 'BatteryAlerts', 'Peripheral', 'by_charge', 'merge_peripherals', 'peripheral_key']
 
 # A device that dropped below the threshold alerts again only after it has
 # climbed this many points above it, so a level hovering around the threshold
@@ -77,13 +77,9 @@ def merge_peripherals(*sources: list[Peripheral]) -> list[Peripheral]:
     return sorted(merged.values(), key=lambda peripheral: peripheral.name.lower())
 
 
-def lowest_battery(peripherals: list[Peripheral]) -> Peripheral | None:
-    """Return the device with the least charge that is not charging, or None."""
-    discharging = [peripheral for peripheral in peripherals if not peripheral.charging]
-    if not discharging:
-        return None
-
-    return min(discharging, key=lambda peripheral: peripheral.percentage)
+def by_charge(peripherals: list[Peripheral]) -> list[Peripheral]:
+    """Return the devices emptiest first, with charging devices after all others."""
+    return sorted(peripherals, key=lambda peripheral: (peripheral.charging, peripheral.percentage, peripheral.name.lower()))
 
 
 class BatteryAlerts:

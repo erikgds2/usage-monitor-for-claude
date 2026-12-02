@@ -254,7 +254,7 @@ The icon text turns into `✕` when a quota shown in the icon is used up, or `$`
 
 ## Peripheral batteries
 
-The popup lists the battery level of every wireless device the app can read, and the tooltip names the emptiest one. When a device that is not charging drops to `battery_alert_threshold` percent, you get one notification. It alerts again only after the device has charged or climbed 5 points above the threshold.
+The popup lists the battery level of every wireless device the app can read, and the tooltip lists them emptiest first. When a device that is not charging drops to `battery_alert_threshold` percent, you get one notification. It alerts again only after the device has charged or climbed 5 points above the threshold.
 
 ```json
 {

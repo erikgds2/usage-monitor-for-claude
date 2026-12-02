@@ -6,6 +6,7 @@ System tray application class with adaptive polling and event handling.
 """
 from __future__ import annotations
 
+import logging
 import math
 import threading
 import time
@@ -37,12 +38,14 @@ from .formatting import (
 )
 from .i18n import T
 from .mcp_server import start_mcp_server
-from .peripherals import BatteryAlerts, Peripheral, lowest_battery, peripheral_key
+from .peripherals import BatteryAlerts, Peripheral, by_charge, peripheral_key
 from .platforms.battery import read_peripheral_batteries
 from .popup import UsagePopup, new_window_cache
 from .tray_icon import create_icon_image, create_status_image
 
 __all__ = ['UsageMonitorForClaude', 'crash_log']
+
+log = logging.getLogger(__name__)
 
 
 def _future_iso(**kwargs: float) -> str:
@@ -430,10 +433,10 @@ class UsageMonitorForClaude:
                 top_blocks_all=blocks_all_usage(top_field, top_entry), bottom_blocks_all=blocks_all_usage(bottom_field, bottom_entry),
             )
         tooltip = self._tooltip_prefix + format_tooltip(data)
-        # Last line, so it is the first one fit_tooltip() drops when space runs out.
-        lowest = lowest_battery(self.peripherals)
-        if lowest is not None:
-            tooltip += '\n' + T['tooltip_battery'].format(name=lowest.name, pct=lowest.percentage)
+        # One line per device, emptiest first: fit_tooltip() drops lines from
+        # the end, so when space runs out the fullest batteries go first.
+        for peripheral in by_charge(self.peripherals):
+            tooltip += '\n' + T['tooltip_battery'].format(name=peripheral.name, pct=peripheral.percentage)
         self.icon.title = fit_tooltip(tooltip, TOOLTIP_MAX_LENGTH)
 
     def _on_theme_changed(self) -> None:
@@ -1095,7 +1098,9 @@ class UsageMonitorForClaude:
         """
         while self.running:
             try:
-                self._update_peripherals(read_peripheral_batteries())
+                peripherals = read_peripheral_batteries()
+                log.info('read_peripheral_batteries -> %s', ', '.join(f'{p.name} {p.percentage}% ({p.source})' for p in peripherals) or 'none')
+                self._update_peripherals(peripherals)
             except Exception:
                 # A device or driver failing in an unexpected way only costs
                 # this reading; the next one is tried as usual.
