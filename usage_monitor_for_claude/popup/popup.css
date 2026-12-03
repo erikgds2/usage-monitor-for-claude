@@ -177,8 +177,8 @@ dl > div {
 
     & .bar-marker {
         position: absolute;
-        top: 1px;
-        bottom: 1px;
+        top: 0;
+        bottom: 0;
         width: 2px;
         background: var(--bar-marker);
         box-shadow: 0 0 2px 1px rgba(0, 0, 0, 0.3);
