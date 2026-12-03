@@ -17,7 +17,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
-from .formatting import divider_positions, elapsed_fraction, field_period, format_clock, is_active_quota
+from .formatting import divider_positions, elapsed_fraction, field_period, format_clock, is_active_quota, remaining_pct
 from .i18n import T
 from .settings import TIME_FORMAT
 
@@ -98,7 +98,9 @@ def record_samples(history: dict[str, dict[str, Any]], usage: dict[str, Any], no
     return result
 
 
-def usage_forecast(field: str, usage: dict[str, Any], history: dict[str, dict[str, Any]], now: datetime) -> dict[str, Any] | None:
+def usage_forecast(
+    field: str, usage: dict[str, Any], history: dict[str, dict[str, Any]], now: datetime, *, remaining: bool = False,
+) -> dict[str, Any] | None:
     """Build the popup's forecast chart for one quota.
 
     The pace is the average over the window so far: the current utilization
@@ -168,6 +170,9 @@ def usage_forecast(field: str, usage: dict[str, Any], history: dict[str, dict[st
         'runs_out': False,
         'summary': '',
     }
+    if remaining:
+        forecast['remaining'] = True
+        forecast['actual'] = [[x, remaining_pct(y)] for x, y in forecast['actual']]
 
     elapsed_now = fraction_at(now)
     if elapsed_now < _MIN_ELAPSED_FRACTION:
@@ -186,10 +191,14 @@ def usage_forecast(field: str, usage: dict[str, Any], history: dict[str, dict[st
         when = now + timedelta(seconds=span * step / _PROJECTION_STEPS)
         projection.append([wall_x(when), min(100.0, rate * fraction_at(when))])
 
-    forecast['projection'] = projection
+    forecast['projection'] = [[x, remaining_pct(y)] for x, y in projection] if remaining else projection
     forecast['runs_out'] = end < reset
     if end < reset:
         forecast['summary'] = T['forecast_runs_out'].format(when=_approximate_time(end, period, now))
+    elif remaining:
+        forecast['summary'] = T.get('monitor_forecast_left', 'At this pace: ~{pct}% left at reset').format(
+            pct=f'{remaining_pct(rate):.0f}',
+        )
     else:
         forecast['summary'] = T['forecast_at_reset'].format(pct=f'{min(100.0, rate):.0f}')
 

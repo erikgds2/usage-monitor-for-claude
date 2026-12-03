@@ -13,24 +13,20 @@
     </div>
 </header>
 
-<section id="accountSection">
-    <h2 id="headingAccount"></h2>
-    <dl>
-        <div id="emailRow">
-            <dt id="labelEmail"></dt>
-            <dd id="emailValue"></dd>
+<main id="dashboard">
+<article class="provider claude" aria-labelledby="claudeTitle">
+    <div class="provider-heading">
+        <span class="provider-icon" aria-hidden="true"><img src="claude-logo.png" alt=""></span>
+        <div id="accountSection" class="provider-identity">
+            <h2 id="claudeTitle">Claude</h2>
+            <p id="emailValue"></p>
         </div>
-        <div id="planRow">
-            <dt id="labelPlan"></dt>
-            <dd id="planValue"></dd>
-        </div>
-    </dl>
-</section>
-
-<section id="usageSection">
-    <h2 id="headingUsage"></h2>
-    <div id="usageBars"></div>
-</section>
+        <span class="plan" id="planValue"></span>
+    </div>
+    <section id="usageSection" class="visible">
+        <div class="quota-list" id="usageBars"></div>
+        <p class="empty" id="claudeEmpty"></p>
+    </section>
 
 <section id="extraSection">
     <h2 id="headingExtraUsage"></h2>
@@ -48,18 +44,38 @@
     </div>
 </section>
 
+</article>
+
+<article class="provider codex" aria-labelledby="codexTitle">
+    <div class="provider-heading">
+        <span class="provider-icon" aria-hidden="true"><img src="codex-logo.png" alt=""></span>
+        <div class="provider-identity">
+            <h2 id="codexTitle">Codex</h2>
+            <p id="codexEmail"></p>
+        </div>
+        <span class="plan" id="codexPlan"></span>
+    </div>
+    <div class="quota-list" id="codexBars"></div>
+    <p class="empty" id="codexEmpty"></p>
+    <p class="reset-credits" id="codexResetCredits" hidden></p>
+</article>
+
 <section id="peripheralSection">
     <h2 id="headingPeripherals"></h2>
     <div id="peripheralBars"></div>
 </section>
 
 <section id="installSection">
+    <details>
+    <summary id="detailsLabel"></summary>
     <div class="heading-row">
         <h2 id="headingClaudeCode"></h2>
         <span id="changelogLink"></span>
     </div>
     <dl id="installRows"></dl>
+    </details>
 </section>
+</main>
 
 <footer id="statusSection">
     <span id="refreshControl"><button type="button" id="refreshBtn">&#8635;</button></span>

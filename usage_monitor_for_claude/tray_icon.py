@@ -31,6 +31,22 @@ NUMBER_ROW_HEIGHT = 32
 SCOPED_EXHAUSTED_FONT_SIZE = 30
 
 
+def create_provider_icon(values: list[float | None], light_taskbar: bool = False) -> Image.Image:
+    """Draw remaining quota for Claude and Codex, session followed by week."""
+    image = Image.new('RGBA', (64, 64), TRANSPARENT)
+    draw = ImageDraw.Draw(image)
+    track = (199, 198, 195, 255) if light_taskbar else (71, 70, 72, 255)
+    colors = ((217, 119, 87, 255), (217, 119, 87, 255), (120, 101, 255, 255), (120, 101, 255, 255))
+    for index, (value, color) in enumerate(zip(values, colors)):
+        y = 2 + index * 15 + (2 if index >= 2 else 0)
+        draw.rounded_rectangle((1, y, 62, y + 10), radius=3, fill=track)
+        if value is not None:
+            width = round(62 * max(0.0, min(100.0, value)) / 100)
+            if width:
+                draw.rounded_rectangle((1, y, width, y + 10), radius=min(3, width // 2), fill=color)
+    return image
+
+
 def create_icon_image(
     pct_top: float, pct_bottom: float, light_taskbar: bool = False,
     *, mode_top: str = 'utilization', mode_bottom: str = 'utilization',

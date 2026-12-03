@@ -25,6 +25,11 @@ __all__ = [
 PERIOD_5H = 5 * 3600
 PERIOD_7D = 7 * 24 * 3600
 
+
+def remaining_pct(used: float) -> float:
+    """Convert utilization to available quota, bounded to 0–100 percent."""
+    return max(0.0, min(100.0, 100.0 - used))
+
 _NUMBER_WORDS = {
     'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6,
     'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10, 'eleven': 11, 'twelve': 12,

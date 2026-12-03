@@ -26,7 +26,7 @@ from . import __version__
 from .claude_cli import CHANGELOG_URL, find_installations
 from .forecast import usage_forecast
 from .formatting import (
-    divider_positions, elapsed_pct, expand_popup_fields, field_period, format_credits, popup_label, resolve_icon_fields, time_until,
+    elapsed_pct, expand_popup_fields, field_period, format_credits, popup_label, remaining_pct, resolve_icon_fields, time_until,
 )
 from .i18n import T
 from .peripherals import Peripheral
@@ -132,7 +132,7 @@ def _peripheral_entries(peripherals: list[Peripheral]) -> list[dict[str, Any]]:
 
 def _snapshot_to_dict(
     snap: CacheSnapshot, installations: list[dict[str, str]] | None = None, next_poll_time: float | None = None,
-    peripherals: list[Peripheral] | None = None,
+    peripherals: list[Peripheral] | None = None, codex: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Convert a CacheSnapshot to a JSON-serializable dict for the popup JS.
 
@@ -170,21 +170,22 @@ def _snapshot_to_dict(
             if not entry or entry.get('utilization') is None:
                 continue
             pct = entry.get('utilization', 0) or 0
+            remaining = remaining_pct(pct)
             resets_at = entry.get('resets_at', '')
             time_pct = elapsed_pct(resets_at, period, field=field) if period else None
             warn = pct >= 100 or (time_pct is not None and pct > time_pct)
-            marker_rel = max(0.0, min(1.0, time_pct / 100)) if time_pct is not None else None
+            marker_rel = remaining_pct(time_pct) / 100 if time_pct is not None else None
 
             usage.append({
                 'key': field,
                 'label': label,
-                'pct_text': f'{pct:.0f}%',
-                'fill_pct': max(0.0, min(1.0, pct / 100)),
+                'pct_text': f'{remaining:.0f}%',
+                'fill_pct': remaining / 100,
                 'warn': warn,
                 'reset_text': time_until(resets_at) if resets_at else '',
-                'dividers': divider_positions(resets_at, period, field=field) if period else [],
+                'dividers': [],
                 'marker_rel': marker_rel,
-                'chart': usage_forecast(field, snap.usage, snap.history, now) if field == chart_field else None,
+                'chart': usage_forecast(field, snap.usage, snap.history, now, remaining=True) if field == chart_field else None,
             })
 
     # Extra usage
@@ -247,6 +248,7 @@ def _snapshot_to_dict(
     return {
         'profile': profile,
         'usage': usage,
+        'codex': codex or {'state': 'loading'},
         'extra': extra,
         'peripherals': _peripheral_entries(peripherals or []),
         'installations': installations,
@@ -254,7 +256,7 @@ def _snapshot_to_dict(
     }
 
 
-def _init_config(snap: CacheSnapshot, next_poll_time: float | None = None, peripherals: list[Peripheral] | None = None) -> dict[str, Any]:
+def _init_config(snap: CacheSnapshot, next_poll_time: float | None = None, peripherals: list[Peripheral] | None = None, codex: dict[str, Any] | None = None) -> dict[str, Any]:
     """Build the config object passed to JS ``init()`` after the page loads."""
     return {
         'colors': {
@@ -262,7 +264,14 @@ def _init_config(snap: CacheSnapshot, next_poll_time: float | None = None, perip
             'bar_bg': BAR_BG, 'bar_fg': BAR_FG, 'bar_fg_warn': BAR_FG_WARN, 'bar_divider': BAR_DIVIDER, 'bar_marker': BAR_MARKER,
         },
         't': {
-            'title': T['popup_title'], 'account': T['account'], 'email': T['email'], 'plan': T['plan'],
+            'title': 'Usage Monitor', 'plan': T['plan'],
+            'account_unavailable': T.get('monitor_account_unavailable', 'Account unavailable'),
+            'quota_unavailable': T.get('monitor_quota_unavailable', 'Usage unavailable'),
+            'codex_missing': T.get('monitor_codex_missing', 'Codex CLI not found'),
+            'codex_signed_out': T.get('monitor_codex_signed_out', 'Sign in with ChatGPT in Codex'),
+            'details': T.get('monitor_details', 'Details'),
+            'quota_left': T.get('monitor_quota_left', 'left'),
+            'reset_tickets': T.get('monitor_reset_tickets', 'Reset tickets available: {count}'),
             'usage': T['usage'], 'extra_usage': T['extra_usage'], 'peripherals': T['peripherals'], 'forecast_now': T['forecast_now'],
             'claude_code': T['claude_code'], 'changelog': T['changelog'],
             'refresh': T['refresh'],
@@ -275,7 +284,7 @@ def _init_config(snap: CacheSnapshot, next_poll_time: float | None = None, perip
         },
         'app_version': __version__,
         'compact_hide': COMPACT_HIDE,
-        'data': _snapshot_to_dict(snap, next_poll_time=next_poll_time, peripherals=peripherals),
+        'data': _snapshot_to_dict(snap, next_poll_time=next_poll_time, peripherals=peripherals, codex=codex),
     }
 
 
@@ -439,7 +448,7 @@ def new_window_cache() -> PopupWindowCache | None:
 class UsagePopup:
     """Dark-themed HTML popup window showing account info and usage bars."""
 
-    WIDTH = 340
+    WIDTH = 388
     _CHECK_MS = 2000
     _INITIAL_HEIGHT = 400
 
@@ -495,7 +504,7 @@ class UsagePopup:
 
     def _initialise(self) -> None:
         """Inject the config, then size and show the window."""
-        config = _init_config(self.app.cache.snapshot, next_poll_time=self.app._next_poll_time, peripherals=self.app.peripherals)
+        config = _init_config(self.app.cache.snapshot, next_poll_time=self.app._next_poll_time, peripherals=self.app.peripherals, codex=self.app.codex)
         self._window.evaluate_js(f'init({json.dumps(config)})')
 
         self._host.prepare()
@@ -601,6 +610,7 @@ class UsagePopup:
         cached_installations = [{'name': i.name, 'version': i.version} for i in find_installations()]
         last_next_poll_time = self.app._next_poll_time
         last_peripherals = self.app.peripherals
+        last_codex = None
         last_refresh_state: tuple[str | None, float | None] | None = None
         while self._running:
             time.sleep(self._CHECK_MS / 1000)
@@ -610,6 +620,7 @@ class UsagePopup:
                 snap = self.app.cache.snapshot
                 next_poll_time = self.app._next_poll_time
                 peripherals = self.app.peripherals
+                codex = self.app.codex
                 retry_at = snap.manual_refresh_retry_at
                 refresh_state = (snap.manual_refresh_reason, round(retry_at, 0) if retry_at is not None else None)
                 if (
@@ -617,11 +628,12 @@ class UsagePopup:
                     and next_poll_time == last_next_poll_time
                     and refresh_state == last_refresh_state
                     and peripherals == last_peripherals
+                    and codex is last_codex
                 ):
                     continue
                 if snap.version != self._last_version:
                     cached_installations = [{'name': i.name, 'version': i.version} for i in find_installations()]
-                data = _snapshot_to_dict(snap, installations=cached_installations, next_poll_time=next_poll_time, peripherals=peripherals)
+                data = _snapshot_to_dict(snap, installations=cached_installations, next_poll_time=next_poll_time, peripherals=peripherals, codex=codex)
                 self._window.evaluate_js(f'updateData({json.dumps(data)})')
                 # Commit the markers only after a successful push, so a failed
                 # update is retried on the next tick instead of being skipped
@@ -630,6 +642,7 @@ class UsagePopup:
                 last_next_poll_time = next_poll_time
                 last_refresh_state = refresh_state
                 last_peripherals = peripherals
+                last_codex = codex
             except Exception:
                 # A transient failure (snapshot conversion, filesystem scan,
                 # one-off evaluate_js hiccup) must not end the update stream -
