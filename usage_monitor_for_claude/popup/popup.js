@@ -224,14 +224,14 @@ function updateData(data) {
     const showAccount = !compactHidden('account');
     setAccount(els.emailValue, els.planValue, showAccount ? data.profile : null, showAccount);
     const usage = (data.usage || []).filter((entry) => !compactHidden(entry.key));
-    updateUsageBars(els.usageBars, usage);
-    setEmpty(els.claudeEmpty, usage, data.status.refreshing ? translations.status_refreshing :
-        data.status.text || translations.quota_unavailable);
+    updateUsageBars(withUsedSuffix(usage), els.usageBars);
+    setEmpty(els.claudeEmpty, usage, data.status?.refreshing ? translations.status_refreshing :
+        data.status?.text || translations.quota_unavailable);
 
     const codex = data.codex || {};
     const codexUsage = (codex.usage || []).filter((entry) => !compactHidden(entry.key));
     setAccount(els.codexEmail, els.codexPlan, showAccount ? codex.profile : null, showAccount);
-    updateUsageBars(els.codexBars, codexUsage);
+    updateUsageBars(withUsedSuffix(codexUsage), els.codexBars);
     const codexMessages = {
         loading: translations.status_refreshing,
         missing: translations.codex_missing,
@@ -415,10 +415,11 @@ function setEmpty(element, entries, text) {
     element.textContent = text || '';
 }
 
-function updateUsageBars(list, entries) {
-    entries = entries.map((entry) => ({
-        ...entry, pct_text: `${entry.pct_text} ${translations.quota_used || 'used'}`,
-    }));
+function withUsedSuffix(entries) {
+    return entries.map((entry) => ({ ...entry, pct_text: `${entry.pct_text} ${translations.quota_used}` }));
+}
+
+function updateUsageBars(entries, list = els.usageBars) {
     // Rebuild whenever the field set changes, not only the count - after an
     // account switch the same number of bars can carry different quotas, and
     // an in-place update would show the new values under the old labels.

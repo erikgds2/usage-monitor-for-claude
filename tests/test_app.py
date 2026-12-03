@@ -19,6 +19,8 @@ from usage_monitor_for_claude.app import (
 )
 from usage_monitor_for_claude.cache import UpdateResult, UsageCache
 from usage_monitor_for_claude.claude_cli import RefreshResult
+from usage_monitor_for_claude.formatting import reset_clock
+from usage_monitor_for_claude.i18n import T
 from usage_monitor_for_claude.peripherals import Peripheral
 
 
@@ -33,7 +35,7 @@ def _make_app(thresholds: list[float] | None = None) -> UsageMonitorForClaude:
     if thresholds is None:
         thresholds = [80, 95]
     with patch('usage_monitor_for_claude.app.pystray'), \
-         patch('usage_monitor_for_claude.app.create_icon_image'), \
+         patch('usage_monitor_for_claude.app.create_provider_icon'), \
          patch('usage_monitor_for_claude.app.taskbar_uses_light_theme', return_value=False), \
          patch('usage_monitor_for_claude.app.install_tray_activate_handler'):
         app = UsageMonitorForClaude()
@@ -699,7 +701,7 @@ class TestUpdateOrchestration(unittest.TestCase):
         self.assertEqual(self.app._last_response, {})
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_success_updates_last_response(self, _icon, _tooltip):
         """Successful update stores response in _last_response."""
         data = {'five_hour': {'utilization': 42.0}}
@@ -723,7 +725,7 @@ class TestUpdateOrchestration(unittest.TestCase):
         self.assertEqual(self.app._last_response, data)
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_token_refresh_notification(self, _icon, _tooltip):
         """Shows notification when token refresh updated CLI version."""
         data = {'five_hour': {'utilization': 10.0}}
@@ -739,7 +741,7 @@ class TestUpdateOrchestration(unittest.TestCase):
         self.assertIn('2.1.69', args[0])
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_no_notification_when_no_cli_update(self, _icon, _tooltip):
         """No notification when token refreshed but no CLI update."""
         data = {'five_hour': {'utilization': 10.0}}
@@ -753,7 +755,7 @@ class TestUpdateOrchestration(unittest.TestCase):
 
     @patch('usage_monitor_for_claude.app.NOTIFY_CLAUDE_UPDATE', False)
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_update_notification_suppressed_when_disabled(self, _icon, _tooltip):
         """No notification when notify_claude_update is disabled, even after a CLI update."""
         data = {'five_hour': {'utilization': 10.0}}
@@ -778,7 +780,7 @@ class TestUpdateOrchestration(unittest.TestCase):
             mock_check.assert_not_called()
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_update_tracks_previous_values(self, _icon, _tooltip):
         """update() stores current pct values for next comparison."""
         data = {'five_hour': {'utilization': 42.0}, 'seven_day': {'utilization': 15.0}}
@@ -822,7 +824,7 @@ class TestResetNotifications(unittest.TestCase):
         _cleanup(self.app)
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_5h_reset_notification(self, _icon, _tooltip):
         """Notification fires when 5h usage drops from >95% with 7d not blocking."""
         self.app._prev_utilization = {'five_hour': 97.0, 'seven_day': 50.0}
@@ -835,7 +837,7 @@ class TestResetNotifications(unittest.TestCase):
         self.app.icon.notify.assert_called_once()
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_5h_reset_suppressed_when_7d_blocking(self, _icon, _tooltip):
         """No 5h reset notification when 7d is at 99%+."""
         self.app._prev_utilization = {'five_hour': 97.0, 'seven_day': 50.0}
@@ -849,7 +851,7 @@ class TestResetNotifications(unittest.TestCase):
         self.app.icon.notify.assert_not_called()
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_7d_reset_notification(self, _icon, _tooltip):
         """Notification fires when 7d usage drops from >98% with 5h not blocking."""
         self.app._prev_utilization = {'five_hour': 50.0, 'seven_day': 99.0}
@@ -862,7 +864,7 @@ class TestResetNotifications(unittest.TestCase):
         self.app.icon.notify.assert_called_once()
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_two_quotas_resetting_together_notify_once(self, _icon, _tooltip):
         """Two quotas resetting within one polling gap (e.g. a weekly window and its
         model-scoped sibling) produce a single reset notification, not one per field."""
@@ -876,7 +878,7 @@ class TestResetNotifications(unittest.TestCase):
         self.app.icon.notify.assert_called_once()
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_no_reset_notification_on_first_update(self, _icon, _tooltip):
         """No reset notification on first update (no previous values)."""
         data = {'five_hour': {'utilization': 10.0}, 'seven_day': {'utilization': 10.0}}
@@ -888,7 +890,7 @@ class TestResetNotifications(unittest.TestCase):
         self.app.icon.notify.assert_not_called()
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_update_ignores_non_dict_entries(self, _icon, _tooltip):
         """Non-dict entries in API response don't affect quota tracking."""
         self.app._prev_utilization = {'five_hour': 50.0}
@@ -906,7 +908,7 @@ class TestResetNotifications(unittest.TestCase):
         self.assertNotIn('error_code', self.app._prev_utilization)
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_update_excludes_extra_usage_from_quota_tracking(self, _icon, _tooltip):
         """extra_usage is not tracked as a quota field for resets or fast polling."""
         data = {
@@ -922,7 +924,7 @@ class TestResetNotifications(unittest.TestCase):
         self.assertNotIn('extra_usage', self.app._prev_utilization)
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_update_handles_all_null_fields(self, _icon, _tooltip):
         """All-null quota fields produce empty tracking state."""
         data = {'five_hour': None, 'seven_day': None}
@@ -934,7 +936,7 @@ class TestResetNotifications(unittest.TestCase):
         self.assertEqual(self.app._prev_utilization, {})
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_7d_reset_notifies_while_model_limit_exhausted(self, _icon, _tooltip):
         """A used-up model limit (Fable, from the limits array) blocks only that model - the weekly reset still notifies."""
         self.app._prev_utilization = {'seven_day': 99.0, 'seven_day_fable': 100.0}
@@ -951,7 +953,7 @@ class TestResetNotifications(unittest.TestCase):
         self.app.icon.notify.assert_called_once()
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_5h_reset_notifies_while_named_variant_exhausted(self, _icon, _tooltip):
         """A used-up top-level variant (seven_day_sonnet) is scoped too and does not hold back the session reset."""
         self.app._prev_utilization = {'five_hour': 97.0, 'seven_day_sonnet': 100.0}
@@ -965,7 +967,7 @@ class TestResetNotifications(unittest.TestCase):
         self.app.icon.notify.assert_called_once()
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_7d_reset_suppressed_when_5h_blocking(self, _icon, _tooltip):
         """No 7d reset notification when 5h is at 99%+."""
         self.app._prev_utilization = {'five_hour': 50.0, 'seven_day': 99.0}
@@ -980,7 +982,7 @@ class TestResetNotifications(unittest.TestCase):
 
     @patch('usage_monitor_for_claude.app.is_workstation_locked', return_value=True)
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_5h_reset_notification_deferred_while_idle(self, _icon, _tooltip, _locked):
         """Reset notification is deferred (not shown) while user is away."""
         self.app._prev_utilization = {'five_hour': 97.0, 'seven_day': 50.0}
@@ -995,7 +997,7 @@ class TestResetNotifications(unittest.TestCase):
 
     @patch('usage_monitor_for_claude.app.is_workstation_locked', return_value=True)
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_deferred_notification_shown_on_flush(self, _icon, _tooltip, _locked):
         """Deferred notifications are shown when flushed."""
         self.app._prev_utilization = {'five_hour': 97.0, 'seven_day': 50.0}
@@ -1013,7 +1015,7 @@ class TestResetNotifications(unittest.TestCase):
 
     @patch('usage_monitor_for_claude.app.is_workstation_locked', return_value=True)
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_repeated_resets_while_idle_deduplicated(self, _icon, _tooltip, _locked):
         """Multiple reset drops while idle produce only one deferred notification."""
         self.app.cache = MagicMock()
@@ -1039,7 +1041,7 @@ class TestResetNotifications(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ALERT_TIME_AWARE', False)
     @patch('usage_monitor_for_claude.app.is_workstation_locked', return_value=True)
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_threshold_notifications_deferred_and_deduplicated(self, _icon, _tooltip, _locked):
         """Successive threshold crossings while idle keep only the latest notification per variant."""
         self.app._prev_utilization = {'five_hour': 50.0, 'seven_day': 10.0}
@@ -1082,7 +1084,7 @@ class TestFastPolling(unittest.TestCase):
         _cleanup(self.app)
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_fast_polling_starts_on_usage_increase(self, _icon, _tooltip):
         """Fast polls start when 5h usage is increasing."""
         self.app._prev_utilization = {'five_hour': 40.0, 'seven_day': 10.0}
@@ -1095,7 +1097,7 @@ class TestFastPolling(unittest.TestCase):
         self.assertGreater(self.app._fast_polls_remaining, 0)
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_fast_polling_follows_weekly_without_session_quota(self, _icon, _tooltip):
         """With five_hour null, rising weekly usage (now the icon's top field) starts fast polls."""
         self.app._prev_utilization = {'seven_day': 40.0}
@@ -1108,7 +1110,7 @@ class TestFastPolling(unittest.TestCase):
         self.assertGreater(self.app._fast_polls_remaining, 0)
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_fast_polling_decrements(self, _icon, _tooltip):
         """Fast poll counter decrements when usage is stable."""
         self.app._prev_utilization = {'five_hour': 40.0, 'seven_day': 10.0}
@@ -1122,7 +1124,7 @@ class TestFastPolling(unittest.TestCase):
         self.assertEqual(self.app._fast_polls_remaining, 1)
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_fast_polling_not_below_zero(self, _icon, _tooltip):
         """Fast poll counter does not go below zero."""
         self.app._prev_utilization = {'five_hour': 40.0, 'seven_day': 10.0}
@@ -1149,69 +1151,128 @@ class TestRenderTray(unittest.TestCase):
     def tearDown(self):
         _cleanup(self.app)
 
-    def test_active_schedule_drives_tray_marker_and_overage(self):
-        """Both tray bars use scheduled elapsed time, including overage display mode."""
-        self.app._last_response = {
-            'seven_day': {'utilization': 45.0, 'resets_at': '2026-01-15T10:00:00+00:00'},
-            'seven_day_sonnet': {'utilization': 30.0, 'resets_at': '2026-01-15T10:00:00+00:00'},
-        }
-        with (
-            _utc_workweek(None, datetime(2026, 1, 12, 9, tzinfo=timezone.utc)),
-            patch('usage_monitor_for_claude.app.ICON_FIELDS', ['seven_day:overage', 'seven_day_sonnet']),
-            patch('usage_monitor_for_claude.app.create_icon_image') as image,
-            patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip'),
-        ):
-            self.app._render_tray()
+    @staticmethod
+    def _codex_row(key: str, period: str, used: int, main: bool = True, resets_at: str = '') -> dict:
+        return {'key': key, 'period': period, 'main': main, 'pct_text': f'{used}%', 'fill_pct': used / 100, 'resets_at': resets_at}
 
-        self.assertEqual(image.call_args.kwargs['mode_top'], 'overage')
-        self.assertAlmostEqual(image.call_args.kwargs['time_pct_top'], 37.5)
-        self.assertAlmostEqual(image.call_args.kwargs['time_pct_bottom'], 37.5)
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    def test_exhausted_model_limit_does_not_block_icon(self, mock_icon, _tooltip):
-        """Weekly on top and a used-up Fable limit below: only the Fable slot is marked as scoped."""
-        self.app._last_response = {
-            'five_hour': None,
-            'seven_day': {'utilization': 91.0, 'resets_at': '2026-12-01T19:00:00+00:00'},
-            'seven_day_fable': {'utilization': 100.0, 'resets_at': '2026-12-01T19:00:00+00:00', 'from_account_limits': True},
-        }
-        self.app._render_tray()
-
-        args = mock_icon.call_args
-        self.assertEqual(args.args[:2], (91.0, 100.0))
-        self.assertIs(args.kwargs['top_blocks_all'], True)
-        self.assertIs(args.kwargs['bottom_blocks_all'], False)
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='Usage: 42%')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    def test_success_renders_icon(self, mock_icon, _tooltip):
-        """Successful data renders usage icon."""
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
+    def test_success_renders_used_quota_for_claude(self, mock_icon):
+        """Claude bars carry the used percentage; Codex slots stay empty while it loads."""
         self.app._last_response = {'five_hour': {'utilization': 42.0}, 'seven_day': {'utilization': 10.0}}
         self.app._render_tray()
 
-        mock_icon.assert_called_once_with(42.0, 10.0, False, mode_top='utilization', mode_bottom='utilization', time_pct_top=None, time_pct_bottom=None, extra_usage_available=False, top_blocks_all=True, bottom_blocks_all=True)
-        self.assertEqual(self.app.icon.title, 'Usage: 42%')
+        mock_icon.assert_called_once_with([42.0, 10.0, None, None], False)
+        used = T['monitor_quota_used']
+        self.assertEqual(self.app.icon.title, f'Claude {used}: 5h 42% · 7d 10%\nCodex {used}: -')
+
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
+    def test_codex_rows_fill_the_lower_bars(self, mock_icon):
+        """The two main Codex windows fill the third and fourth bar with their used percentage."""
+        self.app._last_response = {'five_hour': {'utilization': 5.0}, 'seven_day': {'utilization': 80.0}}
+        self.app.codex = {'state': 'ready', 'usage': [
+            self._codex_row('codex_codex_primary', '5h', 32),
+            self._codex_row('codex_codex_secondary', '7d', 4),
+            self._codex_row('codex_other_primary', '5h', 90, main=False),
+        ]}
+        self.app._render_tray()
+
+        mock_icon.assert_called_once_with([5.0, 80.0, 32.0, 4.0], False)
+        self.assertIn(f"Codex {T['monitor_quota_used']}: 5h 32% · 7d 4%", self.app.icon.title)
+
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
+    def test_tooltip_shows_reset_time_after_each_quota(self, _icon):
+        """Each quota in the tooltip names its reset time, separated from the percentage by a space."""
+        reset = (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat()
+        self.app._last_response = {'five_hour': {'utilization': 12.0, 'resets_at': reset}, 'seven_day': {'utilization': 3.0, 'resets_at': None}}
+        self.app.codex = {'state': 'ready', 'usage': [self._codex_row('codex_codex_primary', '5h', 7, resets_at=reset)]}
+        self.app._render_tray()
+
+        clock = reset_clock(reset)
+        self.assertIn(f'5h 12% ↻ {clock} · 7d 3%\n', self.app.icon.title)
+        self.assertIn(f'5h 7% ↻ {clock}', self.app.icon.title)
+
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
+    def test_missing_utilization_leaves_bar_empty(self, mock_icon):
+        """A quota without a utilization value draws an empty bar and is left out of the tooltip."""
+        self.app._last_response = {'five_hour': {}, 'seven_day': {'utilization': None}}
+        self.app._render_tray()
+
+        mock_icon.assert_called_once_with([None, None, None, None], False)
+        self.assertTrue(self.app.icon.title.startswith(f"Claude {T['monitor_quota_used']}: -\n"))
+
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
+    @patch('usage_monitor_for_claude.app.ICON_FIELDS', ['seven_day_sonnet', 'five_hour'])
+    def test_custom_icon_fields(self, mock_icon):
+        """Custom icon_fields setting changes which Claude quotas fill the upper bars."""
+        self.app._last_response = {
+            'five_hour': {'utilization': 30.0},
+            'seven_day_sonnet': {'utilization': 75.0},
+        }
+        self.app._render_tray()
+
+        mock_icon.assert_called_once_with([75.0, 30.0, None, None], False)
+        self.assertIn('Sonnet 7d 75% · 5h 30%', self.app.icon.title)
+
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
+    @patch('usage_monitor_for_claude.app.ICON_FIELDS', ['unknown_field', 'five_hour'])
+    def test_icon_fields_missing_from_response_gives_up_slot(self, mock_icon):
+        """Icon field not present in API response moves the next field up."""
+        self.app._last_response = {'five_hour': {'utilization': 42.0}}
+        self.app._render_tray()
+
+        self.assertEqual(mock_icon.call_args.args[0][0], 42.0)
+
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
+    @patch('usage_monitor_for_claude.app.ICON_FIELDS', ['seven_day_sonnet', 'five_hour'])
+    def test_icon_fields_null_in_response_gives_up_slot(self, mock_icon):
+        """Icon field present but null in API response moves the next field up."""
+        self.app._last_response = {'five_hour': {'utilization': 42.0}, 'seven_day_sonnet': None}
+        self.app._render_tray()
+
+        self.assertEqual(mock_icon.call_args.args[0][0], 42.0)
+
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
+    @patch('usage_monitor_for_claude.app.ICON_FIELDS', ['limits', 'five_hour'])
+    def test_icon_field_pointing_to_non_dict_does_not_crash(self, mock_icon):
+        """An icon field holding a non-dict response value (e.g. the limits array) is skipped instead of crashing."""
+        self.app._last_response = {'five_hour': {'utilization': 42.0}, 'limits': [{'percent': 12}]}
+        self.app._render_tray()
+
+        self.assertEqual(mock_icon.call_args.args[0][0], 42.0)
+
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
+    def test_plan_without_session_quota_shows_weekly_on_top(self, mock_icon):
+        """With five_hour null (plans without a session limit) the weekly quotas take the Claude bars."""
+        self.app._last_response = {
+            'five_hour': None,
+            'seven_day': {'utilization': 50.0, 'resets_at': '2026-11-05T19:00:00+00:00'},
+            'seven_day_fable': {'utilization': 5.0, 'resets_at': '2026-11-05T19:00:00+00:00', 'from_account_limits': True},
+        }
+        self.app._render_tray()
+
+        mock_icon.assert_called_once_with([50.0, 5.0, None, None], False)
 
     @patch('usage_monitor_for_claude.app.TOOLTIP_MAX_LENGTH', 30)
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='Claude Usage\n5h: 42%\n7d: 15%')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    def test_tooltip_fitted_to_platform_limit_with_prefix(self, _icon, _tooltip):
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
+    def test_tooltip_fitted_to_platform_limit_with_prefix(self, _icon):
         """The account prefix counts toward the limit, and a line that no longer fits is dropped whole."""
         self.app._tooltip_prefix = '[work] '
         self.app._last_response = {'five_hour': {'utilization': 42.0}}
         self.app._render_tray()
 
-        self.assertEqual(self.app.icon.title, '[work] Claude Usage\n5h: 42%')
+        self.assertEqual(self.app.icon.title, f"[work] Claude {T['monitor_quota_used']}: 5h 42%")
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='Error')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     @patch('usage_monitor_for_claude.app.create_status_image')
-    def test_error_renders_exclamation(self, mock_status, _tooltip):
-        """Error data renders '!' status icon."""
+    def test_error_renders_exclamation(self, mock_status, mock_icon, _tooltip):
+        """Error data renders '!' status icon instead of the bars, and the tooltip names the error."""
         self.app._last_response = {'error': 'server down'}
         self.app._render_tray()
 
         mock_status.assert_called_once_with('!', False)
+        mock_icon.assert_not_called()
+        self.assertTrue(self.app.icon.title.startswith('Error\nCodex '))
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='Auth Error')
     @patch('usage_monitor_for_claude.app.create_status_image')
@@ -1221,222 +1282,6 @@ class TestRenderTray(unittest.TestCase):
         self.app._render_tray()
 
         mock_status.assert_called_once_with('C!', False)
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    def test_missing_utilization_defaults_to_zero(self, mock_icon, _tooltip):
-        """Missing utilization values default to 0."""
-        self.app._last_response = {'five_hour': {}, 'seven_day': {'utilization': None}}
-        self.app._render_tray()
-
-        mock_icon.assert_called_once_with(0, 0, False, mode_top='utilization', mode_bottom='utilization', time_pct_top=None, time_pct_bottom=None, extra_usage_available=False, top_blocks_all=True, bottom_blocks_all=True)
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    @patch('usage_monitor_for_claude.app.ICON_FIELDS', ['seven_day_sonnet', 'five_hour'])
-    def test_custom_icon_fields(self, mock_icon, _tooltip):
-        """Custom icon_fields setting changes which fields are shown in the icon."""
-        self.app._last_response = {
-            'five_hour': {'utilization': 30.0},
-            'seven_day_sonnet': {'utilization': 75.0},
-        }
-        self.app._render_tray()
-
-        mock_icon.assert_called_once_with(75.0, 30.0, False, mode_top='utilization', mode_bottom='utilization', time_pct_top=None, time_pct_bottom=None, extra_usage_available=False, top_blocks_all=False, bottom_blocks_all=True)
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    @patch('usage_monitor_for_claude.app.ICON_FIELDS', ['unknown_field', 'five_hour'])
-    def test_icon_fields_missing_from_response_gives_up_slot(self, mock_icon, _tooltip):
-        """Icon field not present in API response moves the next field up; the empty slot shows 0%."""
-        self.app._last_response = {'five_hour': {'utilization': 42.0}}
-        self.app._render_tray()
-
-        mock_icon.assert_called_once_with(42.0, 0, False, mode_top='utilization', mode_bottom='utilization', time_pct_top=None, time_pct_bottom=None, extra_usage_available=False, top_blocks_all=True, bottom_blocks_all=True)
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    @patch('usage_monitor_for_claude.app.ICON_FIELDS', ['seven_day_sonnet', 'five_hour'])
-    def test_icon_fields_null_in_response_gives_up_slot(self, mock_icon, _tooltip):
-        """Icon field present but null in API response moves the next field up; the empty slot shows 0%."""
-        self.app._last_response = {'five_hour': {'utilization': 42.0}, 'seven_day_sonnet': None}
-        self.app._render_tray()
-
-        mock_icon.assert_called_once_with(42.0, 0, False, mode_top='utilization', mode_bottom='utilization', time_pct_top=None, time_pct_bottom=None, extra_usage_available=False, top_blocks_all=True, bottom_blocks_all=False)
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    @patch('usage_monitor_for_claude.app.ICON_FIELDS', ['limits', 'five_hour'])
-    def test_icon_field_pointing_to_non_dict_defaults_to_zero(self, mock_icon, _tooltip):
-        """An icon field holding a non-dict response value (e.g. the limits array)
-        renders as 0% instead of crashing the render path."""
-        self.app._last_response = {'five_hour': {'utilization': 42.0}, 'limits': [{'percent': 12}]}
-        self.app._render_tray()
-
-        mock_icon.assert_called_once_with(42.0, 0, False, mode_top='utilization', mode_bottom='utilization', time_pct_top=None, time_pct_bottom=None, extra_usage_available=False, top_blocks_all=True, bottom_blocks_all=True)
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    def test_plan_without_session_quota_shows_weekly_on_top(self, mock_icon, _tooltip):
-        """With five_hour null (plans without a session limit) the icon text shows the weekly quota, not an idle 'C'."""
-        self.app._last_response = {
-            'five_hour': None,
-            'seven_day': {'utilization': 50.0, 'resets_at': '2026-11-05T19:00:00+00:00'},
-            'seven_day_fable': {'utilization': 5.0, 'resets_at': '2026-11-05T19:00:00+00:00', 'from_account_limits': True},
-        }
-        with patch('usage_monitor_for_claude.app.elapsed_pct', return_value=30.0):
-            self.app._render_tray()
-
-        args = mock_icon.call_args
-        self.assertEqual(args.args[:2], (50.0, 5.0))
-        self.assertEqual(args.kwargs['time_pct_top'], 30.0)
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    @patch('usage_monitor_for_claude.app.elapsed_pct', return_value=40.0)
-    @patch('usage_monitor_for_claude.app.ICON_FIELDS', ['five_hour:overage', 'seven_day'])
-    def test_overage_mode_passes_time_pct(self, mock_elapsed, mock_icon, _tooltip):
-        """Elapsed time pct is passed for both bars regardless of display mode."""
-        self.app._last_response = {
-            'five_hour': {'utilization': 60.0, 'resets_at': '2025-01-15T18:00:00Z'},
-            'seven_day': {'utilization': 20.0},
-        }
-        self.app._render_tray()
-
-        mock_icon.assert_called_once_with(60.0, 20.0, False, mode_top='overage', mode_bottom='utilization', time_pct_top=40.0, time_pct_bottom=40.0, extra_usage_available=False, top_blocks_all=True, bottom_blocks_all=True)
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    @patch('usage_monitor_for_claude.app.elapsed_pct', return_value=50.0)
-    @patch('usage_monitor_for_claude.app.ICON_FIELDS', ['five_hour:overage', 'seven_day:overage'])
-    def test_both_overage_mode_passes_both_time_pcts(self, mock_elapsed, mock_icon, _tooltip):
-        """Both bars in overage mode pass elapsed time pct for both top and bottom."""
-        self.app._last_response = {
-            'five_hour': {'utilization': 30.0, 'resets_at': '2025-01-15T18:00:00Z'},
-            'seven_day': {'utilization': 10.0, 'resets_at': '2025-01-20T00:00:00Z'},
-        }
-        self.app._render_tray()
-
-        mock_icon.assert_called_once_with(30.0, 10.0, False, mode_top='overage', mode_bottom='overage', time_pct_top=50.0, time_pct_bottom=50.0, extra_usage_available=False, top_blocks_all=True, bottom_blocks_all=True)
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    @patch('usage_monitor_for_claude.app.elapsed_pct', return_value=35.0)
-    def test_utilization_mode_passes_time_pct(self, mock_elapsed, mock_icon, _tooltip):
-        """Default utilization mode passes elapsed time pct so the bars can draw the reset-time marker."""
-        self.app._last_response = {
-            'five_hour': {'utilization': 42.0, 'resets_at': '2025-01-15T18:00:00Z'},
-            'seven_day': {'utilization': 10.0, 'resets_at': '2025-01-20T00:00:00Z'},
-        }
-        self.app._render_tray()
-
-        mock_icon.assert_called_once_with(42.0, 10.0, False, mode_top='utilization', mode_bottom='utilization', time_pct_top=35.0, time_pct_bottom=35.0, extra_usage_available=False, top_blocks_all=True, bottom_blocks_all=True)
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    @patch('usage_monitor_for_claude.app.ICON_FIELDS', ['five_hour:overage', 'seven_day'])
-    def test_overage_mode_field_parsed_as_dict_key(self, mock_icon, _tooltip):
-        """Field name in overage mode is correctly stripped of mode suffix for data lookup."""
-        self.app._last_response = {
-            'five_hour': {'utilization': 55.0, 'resets_at': '2025-01-15T18:00:00Z'},
-            'seven_day': {'utilization': 25.0},
-        }
-        self.app._render_tray()
-
-        # pct_top should be 55.0 (not 0), confirming 'five_hour' was used as dict key not 'five_hour:overage'
-        call_args = mock_icon.call_args
-        self.assertEqual(call_args[0][0], 55.0)
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    def test_extra_usage_available_true_when_credits_remain(self, mock_icon, _tooltip):
-        """extra_usage_available is True when extra-usage is enabled and credits are not exhausted."""
-        self.app._last_response = {
-            'five_hour': {'utilization': 100.0},
-            'seven_day': {'utilization': 80.0},
-            'extra_usage': {'is_enabled': True, 'monthly_limit': 1000, 'used_credits': 250.0},
-        }
-        self.app._render_tray()
-
-        self.assertTrue(mock_icon.call_args.kwargs['extra_usage_available'])
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    def test_extra_usage_available_false_when_disabled(self, mock_icon, _tooltip):
-        """extra_usage_available is False when the account has not enabled extra usage."""
-        self.app._last_response = {
-            'five_hour': {'utilization': 100.0},
-            'extra_usage': {'is_enabled': False, 'monthly_limit': 0, 'used_credits': 0},
-        }
-        self.app._render_tray()
-
-        self.assertFalse(mock_icon.call_args.kwargs['extra_usage_available'])
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    def test_extra_usage_available_false_when_credits_exhausted(self, mock_icon, _tooltip):
-        """extra_usage_available is False when all credits have been spent."""
-        self.app._last_response = {
-            'five_hour': {'utilization': 100.0},
-            'extra_usage': {'is_enabled': True, 'monthly_limit': 1000, 'used_credits': 1000.0},
-        }
-        self.app._render_tray()
-
-        self.assertFalse(mock_icon.call_args.kwargs['extra_usage_available'])
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    def test_extra_usage_available_false_when_no_extra_usage_key(self, mock_icon, _tooltip):
-        """extra_usage_available is False when the API response omits the extra_usage object entirely."""
-        self.app._last_response = {'five_hour': {'utilization': 100.0}}
-        self.app._render_tray()
-
-        self.assertFalse(mock_icon.call_args.kwargs['extra_usage_available'])
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    def test_extra_usage_available_false_when_extra_usage_null(self, mock_icon, _tooltip):
-        """extra_usage_available is False when the extra_usage field is explicitly null."""
-        self.app._last_response = {'five_hour': {'utilization': 100.0}, 'extra_usage': None}
-        self.app._render_tray()
-
-        self.assertFalse(mock_icon.call_args.kwargs['extra_usage_available'])
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    def test_extra_usage_available_true_when_uncapped(self, mock_icon, _tooltip):
-        """extra_usage_available is True for enabled extra usage with a null monthly_limit (uncapped)."""
-        self.app._last_response = {
-            'five_hour': {'utilization': 100.0},
-            'extra_usage': {'is_enabled': True, 'monthly_limit': None, 'used_credits': 10631.0},
-        }
-        self.app._render_tray()
-
-        self.assertTrue(mock_icon.call_args.kwargs['extra_usage_available'])
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    def test_extra_usage_available_true_when_limit_missing(self, mock_icon, _tooltip):
-        """extra_usage_available is True for enabled extra usage without a monthly_limit key."""
-        self.app._last_response = {
-            'five_hour': {'utilization': 100.0},
-            'extra_usage': {'is_enabled': True, 'used_credits': 500.0},
-        }
-        self.app._render_tray()
-
-        self.assertTrue(mock_icon.call_args.kwargs['extra_usage_available'])
-
-    @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
-    def test_extra_usage_available_false_when_uncapped_but_disabled(self, mock_icon, _tooltip):
-        """A null monthly_limit does not make disabled extra usage available."""
-        self.app._last_response = {
-            'five_hour': {'utilization': 100.0},
-            'extra_usage': {'is_enabled': False, 'monthly_limit': None, 'used_credits': 0},
-        }
-        self.app._render_tray()
-
-        self.assertFalse(mock_icon.call_args.kwargs['extra_usage_available'])
 
 
 # ---------------------------------------------------------------------------
@@ -1453,7 +1298,7 @@ class TestOnThemeChanged(unittest.TestCase):
         _cleanup(self.app)
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     @patch('usage_monitor_for_claude.app.taskbar_uses_light_theme', return_value=True)
     def test_theme_change_re_renders(self, _theme, mock_icon, _tooltip):
         """Theme change re-renders the tray icon."""
@@ -1463,7 +1308,7 @@ class TestOnThemeChanged(unittest.TestCase):
         self.app._on_theme_changed()
 
         self.assertTrue(self.app._light_taskbar)
-        mock_icon.assert_called_once_with(50.0, 20.0, True, mode_top='utilization', mode_bottom='utilization', time_pct_top=None, time_pct_bottom=None, extra_usage_available=False, top_blocks_all=True, bottom_blocks_all=True)
+        mock_icon.assert_called_once_with([50.0, 20.0, None, None], True)
 
     @patch('usage_monitor_for_claude.app.taskbar_uses_light_theme', return_value=False)
     def test_same_theme_no_render(self, _theme):
@@ -2157,7 +2002,7 @@ class TestResetCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_RESET_COMMAND', ['echo reset'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_reset_command_fires_on_5h_drop(self, _icon, _tooltip, mock_cmd):
         """Reset command fires when 5h usage drops."""
         self.app._prev_utilization = {'five_hour': 98.0, 'seven_day': 10.0}
@@ -2181,7 +2026,7 @@ class TestResetCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_RESET_COMMAND', ['echo reset'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_reset_command_fires_on_7d_drop(self, _icon, _tooltip, mock_cmd):
         """Reset command fires when 7d usage drops."""
         self.app._prev_utilization = {'five_hour': 50.0, 'seven_day': 60.0}
@@ -2201,7 +2046,7 @@ class TestResetCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_RESET_COMMAND', ['echo reset'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_reset_command_fires_on_any_drop_not_just_exhausted(self, _icon, _tooltip, mock_cmd):
         """Reset command fires on any usage drop, not just from near-exhaustion."""
         self.app._prev_utilization = {'five_hour': 30.0, 'seven_day': 10.0}
@@ -2219,7 +2064,7 @@ class TestResetCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_RESET_COMMAND', ['echo reset'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_reset_command_missing_resets_at(self, _icon, _tooltip, mock_cmd):
         """USAGE_MONITOR_RESETS_AT is empty string when resets_at is absent from data."""
         self.app._prev_utilization = {'five_hour': 80.0, 'seven_day': 10.0}
@@ -2236,7 +2081,7 @@ class TestResetCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_RESET_COMMAND', ['echo reset'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_reset_command_null_resets_at(self, _icon, _tooltip, mock_cmd):
         """USAGE_MONITOR_RESETS_AT is empty string when the API reports resets_at as null.
 
@@ -2261,7 +2106,7 @@ class TestResetCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_RESET_COMMAND', [])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_no_command_when_setting_empty(self, _icon, _tooltip, mock_cmd):
         """No command executed when on_reset_command is empty."""
         self.app._prev_utilization = {'five_hour': 98.0, 'seven_day': 10.0}
@@ -2276,7 +2121,7 @@ class TestResetCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_RESET_COMMAND', ['echo reset'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_no_command_when_usage_increases(self, _icon, _tooltip, mock_cmd):
         """No command when usage is increasing."""
         self.app._prev_utilization = {'five_hour': 50.0, 'seven_day': 10.0}
@@ -2291,7 +2136,7 @@ class TestResetCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_RESET_COMMAND', ['echo reset'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_both_quotas_drop_fires_two_commands(self, _icon, _tooltip, mock_cmd):
         """Two commands fire when both 5h and 7d usage drop simultaneously."""
         self.app._prev_utilization = {'five_hour': 95.0, 'seven_day': 80.0}
@@ -2308,7 +2153,7 @@ class TestResetCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_RESET_COMMAND', ['echo reset'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_no_command_on_first_update(self, _icon, _tooltip, mock_cmd):
         """No reset command on first update (no previous values)."""
         data = {'five_hour': {'utilization': 50.0}, 'seven_day': {'utilization': 10.0}}
@@ -2322,7 +2167,7 @@ class TestResetCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_RESET_COMMAND', ['echo reset'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_no_command_when_usage_stable(self, _icon, _tooltip, mock_cmd):
         """No command when usage stays the same."""
         self.app._prev_utilization = {'five_hour': 50.0, 'seven_day': 10.0}
@@ -2338,7 +2183,7 @@ class TestResetCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.is_workstation_locked', return_value=True)
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_reset_command_fires_while_notification_deferred(self, _icon, _tooltip, _locked, mock_cmd):
         """Reset command fires immediately even when notification is deferred due to idle/lock."""
         self.app._prev_utilization = {'five_hour': 97.0, 'seven_day': 50.0}
@@ -2467,7 +2312,7 @@ class TestThresholdCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.is_workstation_locked', return_value=True)
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_threshold_command_fires_while_notification_deferred(self, _icon, _tooltip, _locked, mock_cmd):
         """Threshold command fires immediately even when notification is deferred due to idle/lock."""
         self.app._prev_utilization = {'five_hour': 50.0, 'seven_day': 10.0}
@@ -3006,7 +2851,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
         return mock
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_account_switch_shows_notification(self, _icon, _tooltip):
         """Notification fires when account UUID changes between updates."""
         data = {'five_hour': {'utilization': 10.0}}
@@ -3020,7 +2865,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
         self.assertIn('new@example.com', args[0])
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_no_notification_on_first_update(self, _icon, _tooltip):
         """No account switch notification on first update (_prev_account_uuid is None)."""
         data = {'five_hour': {'utilization': 10.0}}
@@ -3031,7 +2876,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
         self.app.icon.notify.assert_not_called()
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_account_switch_clears_prev_utilization(self, _icon, _tooltip):
         """Account switch resets _prev_utilization to prevent false reset notifications."""
         data = {'five_hour': {'utilization': 5.0}, 'seven_day': {'utilization': 5.0}}
@@ -3054,7 +2899,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
 
     @patch('usage_monitor_for_claude.cache.FORECAST_CHART', True)
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_account_switch_restarts_reading_log(self, _icon, _tooltip):
         """Same reset time and higher usage on the new account: the old account's curve does not continue."""
         cache = self.app.cache = UsageCache()
@@ -3066,7 +2911,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
 
     @patch('usage_monitor_for_claude.cache.FORECAST_CHART', True)
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_same_account_keeps_reading_log(self, _icon, _tooltip):
         """Without a switch every reading stays in the log."""
         cache = self.app.cache = UsageCache()
@@ -3076,7 +2921,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
         self.assertEqual([pct for _, pct in cache.snapshot.history['seven_day']['samples']], [10.0, 20.0])
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_account_switch_clears_notified_thresholds(self, _icon, _tooltip):
         """Account switch resets _notified_thresholds so threshold alerts re-arm for new account."""
         data = {'five_hour': {'utilization': 85.0}}
@@ -3089,7 +2934,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
         self.assertEqual(self.app._notified_thresholds, {})
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_account_switch_no_reset_notification(self, _icon, _tooltip):
         """No quota reset notification fires when account switches (even if utilization dropped from high)."""
         # Old account was near limit; new account has low utilization
@@ -3106,7 +2951,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
         self.assertNotIn('Reset', title_arg)
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_same_account_no_notification(self, _icon, _tooltip):
         """No account switch notification when UUID is unchanged."""
         data = {'five_hour': {'utilization': 50.0}}
@@ -3120,7 +2965,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
 
     @patch('usage_monitor_for_claude.app.is_workstation_locked', return_value=True)
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_account_switch_notification_deferred_while_idle(self, _icon, _tooltip, _locked):
         """Account switch notification is deferred when user is away."""
         data = {'five_hour': {'utilization': 10.0}}
@@ -3133,7 +2978,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
         self.assertIn('account_switched', self.app._deferred_notifications)
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_account_switch_updates_prev_account_uuid(self, _icon, _tooltip):
         """After account switch, _prev_account_uuid is updated to the new UUID."""
         data = {'five_hour': {'utilization': 10.0}}
@@ -3145,7 +2990,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
         self.assertEqual(self.app._prev_account_uuid, 'uuid-new')
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_no_notification_when_profile_unavailable(self, _icon, _tooltip):
         """No account switch notification when profile could not be loaded (UUID unknown)."""
         data = {'five_hour': {'utilization': 10.0}}
@@ -3161,7 +3006,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
         self.app.icon.notify.assert_not_called()
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_profile_failure_keeps_account_baseline(self, _icon, _tooltip):
         """A failed profile fetch must not wipe the known account UUID baseline."""
         data = {'five_hour': {'utilization': 10.0}}
@@ -3176,7 +3021,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
         self.assertEqual(self.app._prev_account_uuid, 'uuid-old')
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_switch_detected_after_transient_profile_failure(self, _icon, _tooltip):
         """An account switch is still detected when the profile fetch failed once in between."""
         self.app._prev_account_uuid = 'uuid-old'
@@ -3199,7 +3044,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
         self.assertEqual(self.app._prev_utilization, {})
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_null_account_in_profile_does_not_crash(self, _icon, _tooltip):
         """A profile response with account: null must not crash the poll thread."""
         data = {'five_hour': {'utilization': 10.0}}
@@ -3215,7 +3060,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
         self.assertEqual(self.app._prev_account_uuid, 'uuid-old')
 
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_no_reset_notification_while_account_identity_unknown(self, _icon, _tooltip):
         """A usage drop is not reported as a quota reset while the profile is unknown -
         the data may already belong to a different account."""
@@ -3236,7 +3081,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
 
     @patch('usage_monitor_for_claude.app.read_access_token', return_value='tok-new')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_switch_during_fetch_defers_detection(self, _icon, _tooltip, _token):
         """Usage fetched before the switch is not paired with the new account's profile.
 
@@ -3261,7 +3106,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
 
     @patch('usage_monitor_for_claude.app.read_access_token', return_value='tok-new')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_switch_reported_once_refetched_on_new_token(self, _icon, _tooltip, _token):
         """The refetch on the new token reports the switch together with its usage data."""
         self.app._prev_account_uuid = 'uuid-old'
@@ -3286,7 +3131,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
 
     @patch('usage_monitor_for_claude.app.read_access_token', return_value=None)
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_unreadable_credentials_defer_detection(self, _icon, _tooltip, _token):
         """An unreadable credentials file defers the comparison instead of guessing.
 
@@ -3307,7 +3152,7 @@ class TestAccountSwitchDetection(unittest.TestCase):
 
     @patch('usage_monitor_for_claude.app.read_access_token', return_value='tok-a')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_unchanged_token_is_evaluated_normally(self, _icon, _tooltip, _token):
         """A fetch on the token still in the credentials file is compared as usual."""
         data = {'five_hour': {'utilization': 10.0}}
@@ -3435,7 +3280,7 @@ class TestStartupCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_STARTUP_COMMAND', ['echo startup'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_fires_on_first_successful_update(self, _icon, _tooltip, mock_cmd):
         """Startup command fires once on the first successful update."""
         data = {
@@ -3460,7 +3305,7 @@ class TestStartupCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_STARTUP_COMMAND', ['echo startup'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_fires_only_once_across_multiple_updates(self, _icon, _tooltip, mock_cmd):
         """Startup command does not fire again on subsequent updates."""
         data = {'five_hour': {'utilization': 0.0}, 'seven_day': {'utilization': 10.0}}
@@ -3475,7 +3320,7 @@ class TestStartupCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_STARTUP_COMMAND', [])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_no_fire_when_command_unset(self, _icon, _tooltip, mock_cmd):
         """Startup command is not invoked when ON_STARTUP_COMMAND is empty."""
         data = {'five_hour': {'utilization': 0.0}, 'seven_day': {'utilization': 10.0}}
@@ -3488,7 +3333,7 @@ class TestStartupCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_STARTUP_COMMAND', ['echo startup'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_no_fire_on_error_response(self, _icon, _tooltip, mock_cmd):
         """Startup command is skipped when the first update returns an error."""
         self.app.cache.update.return_value = UpdateResult(data={'error': 'connection failed'})
@@ -3501,7 +3346,7 @@ class TestStartupCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_STARTUP_COMMAND', ['echo startup'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_fires_after_initial_error_then_success(self, _icon, _tooltip, mock_cmd):
         """Startup command fires on the first SUCCESSFUL update, even after errors."""
         ok_data = {'five_hour': {'utilization': 0.0}, 'seven_day': {'utilization': 10.0}}
@@ -3520,7 +3365,7 @@ class TestStartupCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_STARTUP_COMMAND', ['echo startup'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_extra_usage_env_vars_when_enabled(self, _icon, _tooltip, mock_cmd):
         """Extra usage env vars are emitted when extra_usage is enabled."""
         data = {
@@ -3539,7 +3384,7 @@ class TestStartupCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_STARTUP_COMMAND', ['echo startup'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_extra_usage_env_omits_limit_when_uncapped(self, _icon, _tooltip, mock_cmd):
         """USAGE_MONITOR_EXTRA_LIMIT is omitted when extra usage has no monthly limit."""
         data = {
@@ -3557,7 +3402,7 @@ class TestStartupCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_STARTUP_COMMAND', ['echo startup'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_no_extra_usage_env_vars_when_disabled(self, _icon, _tooltip, mock_cmd):
         """Extra usage env vars are not emitted when extra_usage is disabled."""
         data = {
@@ -3575,7 +3420,7 @@ class TestStartupCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_STARTUP_COMMAND', ['echo startup'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_handles_null_quota_field(self, _icon, _tooltip, mock_cmd):
         """Quota fields with value None (feature not enabled) are skipped without error."""
         data = {'five_hour': {'utilization': 10.0}, 'seven_day': None}
@@ -3591,7 +3436,7 @@ class TestStartupCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_STARTUP_COMMAND', ['echo startup'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_skips_quota_announced_but_not_active(self, _icon, _tooltip, mock_cmd):
         """A quota the API announces under a code name, before it applies, gets no variables."""
         data = {
@@ -3610,7 +3455,7 @@ class TestStartupCommand(unittest.TestCase):
     @patch('usage_monitor_for_claude.app.ON_STARTUP_COMMAND', ['echo startup'])
     @patch('usage_monitor_for_claude.app.run_event_command')
     @patch('usage_monitor_for_claude.app.format_tooltip', return_value='tooltip')
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_skips_quota_without_utilization(self, _icon, _tooltip, mock_cmd):
         """A quota field carrying no utilization reports nothing rather than zero."""
         data = {
@@ -3802,7 +3647,7 @@ class TestNotificationIdentityWiring(unittest.TestCase):
 
     def _app(self, registered):
         with patch('usage_monitor_for_claude.app.pystray'), \
-             patch('usage_monitor_for_claude.app.create_icon_image'), \
+             patch('usage_monitor_for_claude.app.create_provider_icon'), \
              patch('usage_monitor_for_claude.app.taskbar_uses_light_theme', return_value=False), \
              patch('usage_monitor_for_claude.app.install_tray_activate_handler'):
             app = UsageMonitorForClaude(notification_identity_registered=registered)
@@ -3861,7 +3706,7 @@ class TestActivateWiring(unittest.TestCase):
     def _build(self, command, double_click_installed):
         """Construct an app and return it with the mocked activate installer."""
         with patch('usage_monitor_for_claude.app.pystray'), \
-             patch('usage_monitor_for_claude.app.create_icon_image'), \
+             patch('usage_monitor_for_claude.app.create_provider_icon'), \
              patch('usage_monitor_for_claude.app.taskbar_uses_light_theme', return_value=False), \
              patch('usage_monitor_for_claude.app.QUICK_ACTION_COMMAND', command), \
              patch('usage_monitor_for_claude.app.install_tray_click_handler', return_value=double_click_installed), \
@@ -3899,7 +3744,7 @@ class TestDoubleClickWiring(unittest.TestCase):
         self.addCleanup(command_patch.stop)
 
         with patch('usage_monitor_for_claude.app.pystray'), \
-             patch('usage_monitor_for_claude.app.create_icon_image'), \
+             patch('usage_monitor_for_claude.app.create_provider_icon'), \
              patch('usage_monitor_for_claude.app.taskbar_uses_light_theme', return_value=False), \
              patch('usage_monitor_for_claude.app.install_tray_activate_handler'), \
              patch('usage_monitor_for_claude.app.install_tray_click_handler', return_value=installed) as mock_install, \
@@ -4092,7 +3937,7 @@ class TestPeripheralBatteries(unittest.TestCase):
 
         self.app.icon.notify.assert_not_called()
 
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_tooltip_lists_every_device_emptiest_first(self, _icon):
         self.app._last_response = {'five_hour': {'utilization': 10, 'resets_at': ''}}
         self.app._update_peripherals([Peripheral('G522', 70), Peripheral('G515 LS TKL', 59), Peripheral('G305', 80)])
@@ -4102,7 +3947,7 @@ class TestPeripheralBatteries(unittest.TestCase):
         self.assertTrue(lines[-2].endswith('G522: 70%'), lines)
         self.assertTrue(lines[-1].endswith('G305: 80%'), lines)
 
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_tooltip_drops_fullest_devices_when_too_long(self, _icon):
         """The Windows tooltip limit cuts battery lines from the fullest end, never the usage lines."""
         self.app._last_response = {'five_hour': {'utilization': 10, 'resets_at': ''}}
@@ -4115,7 +3960,7 @@ class TestPeripheralBatteries(unittest.TestCase):
         self.assertIn('Device number 0: 10%', title)
         self.assertNotIn('Device number 9', title)
 
-    @patch('usage_monitor_for_claude.app.create_icon_image')
+    @patch('usage_monitor_for_claude.app.create_provider_icon')
     def test_tooltip_without_peripherals_has_no_battery_line(self, _icon):
         self.app._last_response = {'five_hour': {'utilization': 10, 'resets_at': ''}}
         self.app._render_tray()

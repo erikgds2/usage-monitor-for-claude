@@ -735,10 +735,27 @@ class TestSnapshotToDict(unittest.TestCase):
 
     # -- top-level dict structure --
 
-    def test_all_top_level_keys_present(self):
-        """Result always has profile, usage, extra, peripherals, installations, status."""
+    def test_codex_defaults_to_loading(self):
+        """Without Codex data yet the popup is told it is still loading."""
         result = _snapshot_to_dict(_snap(), installations=[])
-        self.assertEqual(set(result.keys()), {'profile', 'usage', 'extra', 'peripherals', 'installations', 'status'})
+        self.assertEqual(result['codex'], {'state': 'loading'})
+
+    def test_codex_passed_through(self):
+        """Codex data read by the app reaches the popup unchanged."""
+        codex = {'state': 'ready', 'usage': [{'key': 'codex_codex_primary', 'pct_text': '32%'}]}
+        result = _snapshot_to_dict(_snap(), installations=[], codex=codex)
+        self.assertIs(result['codex'], codex)
+
+    def test_claude_bars_show_used_quota(self):
+        """Claude bars carry the used percentage, not what is left."""
+        result = _snapshot_to_dict(_snap(usage={'five_hour': {'utilization': 5.0, 'resets_at': None}}), installations=[])
+        entry = next(item for item in result['usage'] if item['key'] == 'five_hour')
+        self.assertEqual(entry['pct_text'], '5%')
+        self.assertAlmostEqual(entry['fill_pct'], 0.05)
+    def test_all_top_level_keys_present(self):
+        """Result always has profile, usage, codex, extra, peripherals, installations, status."""
+        result = _snapshot_to_dict(_snap(), installations=[])
+        self.assertEqual(set(result.keys()), {'profile', 'usage', 'codex', 'extra', 'peripherals', 'installations', 'status'})
 
 
 # ---------------------------------------------------------------------------
@@ -783,8 +800,13 @@ class TestInitConfig(unittest.TestCase):
         config = _init_config(_snap())
         t = config['t']
         self.assertEqual(t['title'], T['popup_title'])
-        self.assertEqual(t['account'], T['account'])
-        self.assertEqual(t['email'], T['email'])
+        self.assertEqual(t['account_unavailable'], T['monitor_account_unavailable'])
+        self.assertEqual(t['quota_unavailable'], T['monitor_quota_unavailable'])
+        self.assertEqual(t['codex_missing'], T['monitor_codex_missing'])
+        self.assertEqual(t['codex_signed_out'], T['monitor_codex_signed_out'])
+        self.assertEqual(t['details'], T['monitor_details'])
+        self.assertEqual(t['quota_used'], T['monitor_quota_used'])
+        self.assertEqual(t['reset_tickets'], T['monitor_reset_tickets'])
         self.assertEqual(t['plan'], T['plan'])
         self.assertEqual(t['usage'], T['usage'])
         self.assertEqual(t['extra_usage'], T['extra_usage'])
@@ -812,7 +834,7 @@ class TestInitConfig(unittest.TestCase):
         snap = _snap(profile={'account': {'email': 'a@b.com'}, 'organization': {}})
         config = _init_config(snap)
         self.assertEqual(config['data']['profile']['email'], 'a@b.com')
-        self.assertEqual(set(config['data'].keys()), {'profile', 'usage', 'extra', 'peripherals', 'installations', 'status'})
+        self.assertEqual(set(config['data'].keys()), {'profile', 'usage', 'codex', 'extra', 'peripherals', 'installations', 'status'})
 
 
 # ---------------------------------------------------------------------------

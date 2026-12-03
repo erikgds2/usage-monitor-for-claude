@@ -108,8 +108,9 @@ function makeEntry(overrides) {
 // Full element set for the scenarios that drive updateData() end to end.
 function makeEls() {
     const names = [
-        'accountSection', 'emailRow', 'emailValue', 'planRow', 'planValue',
-        'usageSection', 'headingUsage', 'usageBars',
+        'accountSection', 'emailValue', 'planValue',
+        'usageSection', 'usageBars', 'claudeEmpty',
+        'codexEmail', 'codexPlan', 'codexBars', 'codexEmpty', 'codexResetCredits',
         'extraSection', 'extraSpent', 'extraPct', 'extraBarContainer', 'extraFill', 'extraBalance',
         'peripheralSection', 'peripheralBars',
         'installSection', 'installRows', 'statusSection', 'statusText',
@@ -359,7 +360,7 @@ translations = {
     refresh_backoff: 'Rate limit: retry in {duration}',
     duration_s: '{s}s', duration_m: '{m}m', duration_hm: '{h}h {m}m',
     status_updated_s: 'Updated {s}s ago', status_updated: 'Updated {duration} ago',
-    status_next_update: 'Next update in {duration}',
+    status_next_update: 'Next update in {duration}', quota_used: 'used',
 };
 let now = 1000;
 Date.now = () => now * 1000;
@@ -399,7 +400,7 @@ setTimeout(() => console.log(JSON.stringify({
 })), 0);
 ''')
         self.assertEqual(result, {
-            'calls': 1, 'loading': True, 'retainedNewest': True, 'pct': '43%',
+            'calls': 1, 'loading': True, 'retainedNewest': True, 'pct': '43% used',
             'disabled': False, 'refreshing': False, 'title': 'Refresh', 'ariaLabel': 'Refresh',
         })
 
@@ -503,7 +504,7 @@ console.log(JSON.stringify({{
 ''')
                 self.assertEqual(result, {
                     'blocked': True, 'title': message, 'text': 'Updated 10s ago',
-                    'available': True, 'retained': True, 'pct': '42%',
+                    'available': True, 'retained': True, 'pct': '42% used',
                 })
 
     def test_error_status_still_shows_refresh_backoff(self):

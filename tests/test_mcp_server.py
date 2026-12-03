@@ -768,7 +768,7 @@ class TestAppWiring(unittest.TestCase):
     def _start_app(self, mcp_server: bool, is_default: bool = True) -> tuple[UsageMonitorForClaude, MagicMock]:
         """Run the tray-ready startup of an application and return it with the mocked server start."""
         with patch('usage_monitor_for_claude.app.pystray'), \
-             patch('usage_monitor_for_claude.app.create_icon_image'), \
+             patch('usage_monitor_for_claude.app.create_provider_icon'), \
              patch('usage_monitor_for_claude.app.taskbar_uses_light_theme', return_value=False), \
              patch('usage_monitor_for_claude.app.install_tray_activate_handler'), \
              patch('usage_monitor_for_claude.app.is_default_config_dir', return_value=is_default):

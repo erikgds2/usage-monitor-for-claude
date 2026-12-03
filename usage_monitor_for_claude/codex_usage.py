@@ -1,4 +1,11 @@
-"""Read account identity and quota through the official local Codex CLI."""
+"""
+Codex Usage
+===========
+
+Read account identity and quota through the official local Codex CLI
+(``codex app-server`` over stdio). This module opens no connection and
+reads no credentials itself; the CLI does both with its own login.
+"""
 from __future__ import annotations
 
 import json
@@ -13,6 +20,9 @@ from typing import Any
 
 from .formatting import time_until
 from .i18n import T
+from .platforms import no_window_kwargs
+
+__all__ = ['read_codex']
 
 
 def _command() -> list[str] | None:
@@ -51,7 +61,7 @@ def read_codex() -> dict[str, Any]:
         proc = subprocess.Popen(
             [*command, 'app-server', '--listen', 'stdio://'],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            encoding='utf-8', errors='replace', creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+            encoding='utf-8', errors='replace', **no_window_kwargs(),
         )
     except OSError:
         return {'state': 'missing'}

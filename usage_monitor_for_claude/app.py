@@ -33,8 +33,8 @@ from .settings import (
     POLL_FAST_EXTRA, POLL_INTERVAL, POPUP_FIELDS, QUICK_ACTION_COMMAND, get_alert_thresholds,
 )
 from .formatting import (
-    blocks_all_usage, elapsed_pct, field_period, fit_tooltip, format_credits, is_active_quota, parse_field_name, popup_label, reset_clock,
-    resolve_icon_fields,
+    blocks_all_usage, elapsed_pct, field_period, fit_tooltip, format_credits, format_tooltip, is_active_quota, parse_field_name, popup_label,
+    reset_clock, resolve_icon_fields, tooltip_label,
 )
 from .i18n import T
 from .mcp_server import start_mcp_server
@@ -42,7 +42,7 @@ from .peripherals import BatteryAlerts, Peripheral, ReadingMemory, by_charge, pe
 from .platforms.battery import read_peripheral_batteries
 from .popup import UsagePopup, new_window_cache
 from .codex_usage import read_codex
-from .tray_icon import create_provider_icon
+from .tray_icon import create_provider_icon, create_status_image
 
 __all__ = ['UsageMonitorForClaude', 'crash_log']
 
@@ -57,7 +57,7 @@ def _future_iso(**kwargs: float) -> str:
 def _tooltip_quota(period: str, pct_text: str, resets_at: str) -> str:
     """Format one tooltip quota as ``'5h 12% ↻19:20'``, without the reset when it is unknown."""
     reset = reset_clock(resets_at)
-    return f'{period} {pct_text} ↻{reset}' if reset else f'{period} {pct_text}'
+    return f'{period} {pct_text} ↻ {reset}' if reset else f'{period} {pct_text}'
 
 
 def _align_to_reset(interval: int, next_reset: float | None) -> tuple[int, bool]:
@@ -413,29 +413,30 @@ class UsageMonitorForClaude:
     def _render_tray(self) -> None:
         """Re-render tray icon and tooltip from current state."""
         data = self._last_response
-        values: list[float | None] = []
-        for key in ('five_hour', 'seven_day'):
-            entry = data.get(key)
-            used = entry.get('utilization') if isinstance(entry, dict) and 'error' not in data else None
-            values.append(used if isinstance(used, (int, float)) and not isinstance(used, bool) else None)
-        rows = self.codex.get('usage', [])
-        for window in ('primary', 'secondary'):
-            row = next((item for item in rows if item.get('main') and item.get('key') == f'codex_codex_{window}'), None)
-            fill = row.get('fill_pct') if row else None
-            values.append(fill * 100 if isinstance(fill, (int, float)) and not isinstance(fill, bool) else None)
-        self.icon.icon = create_provider_icon(values, self._light_taskbar)
-        claude = []
-        for key, period in (('five_hour', '5h'), ('seven_day', '7d')):
-            entry = data.get(key)
-            if isinstance(entry, dict) and isinstance(entry.get('utilization'), (int, float)):
-                claude.append(_tooltip_quota(period, f"{entry['utilization']:.0f}%", entry.get('resets_at') or ''))
         codex_rows = [row for row in self.codex.get('usage', []) if row['main']][:2] or self.codex.get('usage', [])[:2]
         codex = [_tooltip_quota(row['period'], row['pct_text'], row.get('resets_at') or '') for row in codex_rows]
-        quota_used = T.get('monitor_quota_used', 'used')
-        tooltip = '\n'.join((
-            self._tooltip_prefix + f'Claude {quota_used}: ' + (' · '.join(claude) or '-'),
-            f'Codex {quota_used}: ' + (' · '.join(codex) or '-'),
-        ))
+        quota_used = T['monitor_quota_used']
+        codex_line = f'Codex {quota_used}: ' + (' · '.join(codex) or '-')
+
+        if 'error' in data:
+            self.icon.icon = create_status_image('C!' if data.get('auth_error') else '!', self._light_taskbar)
+            tooltip = self._tooltip_prefix + format_tooltip(data) + '\n' + codex_line
+        else:
+            values: list[float | None] = []
+            claude = []
+            for field, _mode in resolve_icon_fields(ICON_FIELDS, POPUP_FIELDS, data):
+                entry = data.get(field)
+                used = entry.get('utilization') if isinstance(entry, dict) else None
+                if not isinstance(used, (int, float)) or isinstance(used, bool):
+                    values.append(None)
+                    continue
+                values.append(used)
+                claude.append(_tooltip_quota(tooltip_label(field), f'{used:.0f}%', entry.get('resets_at') or ''))
+            for row in codex_rows:
+                values.append(row['fill_pct'] * 100)
+            values += [None] * (4 - len(values))
+            self.icon.icon = create_provider_icon(values, self._light_taskbar)
+            tooltip = self._tooltip_prefix + f'Claude {quota_used}: ' + (' · '.join(claude) or '-') + '\n' + codex_line
         claude_profile = self.cache.snapshot.profile or {}
         emails = [(claude_profile.get('account') or {}).get('email'), (self.codex.get('profile') or {}).get('email')]
         account_lines = [f'{name}: {email}' for name, email in zip(('Claude', 'Codex'), emails) if email]
