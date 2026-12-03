@@ -33,7 +33,7 @@ from .settings import (
     POLL_FAST_EXTRA, POLL_INTERVAL, POPUP_FIELDS, QUICK_ACTION_COMMAND, get_alert_thresholds,
 )
 from .formatting import (
-    blocks_all_usage, elapsed_pct, field_period, fit_tooltip, format_credits, format_tooltip, is_active_quota, parse_field_name, popup_label,
+    blocks_all_usage, elapsed_pct, field_period, fit_tooltip, format_credits, is_active_quota, parse_field_name, popup_label, remaining_pct,
     resolve_icon_fields,
 )
 from .i18n import T
@@ -41,7 +41,8 @@ from .mcp_server import start_mcp_server
 from .peripherals import BatteryAlerts, Peripheral, ReadingMemory, by_charge, peripheral_key
 from .platforms.battery import read_peripheral_batteries
 from .popup import UsagePopup, new_window_cache
-from .tray_icon import create_icon_image, create_status_image
+from .codex_usage import read_codex
+from .tray_icon import create_provider_icon
 
 __all__ = ['UsageMonitorForClaude', 'crash_log']
 
@@ -117,6 +118,8 @@ class UsageMonitorForClaude:
         """
         self.running = True
         self.cache = UsageCache()
+        self.codex = {'state': 'loading'}
+        self._codex_refresh = threading.Event()
         self._manual_refresh_condition = threading.Condition()
         self._manual_refresh_active = False
         self._notification_identity_registered = notification_identity_registered
@@ -161,7 +164,7 @@ class UsageMonitorForClaude:
 
         self.icon = pystray.Icon(
             'usage_monitor',
-            icon=create_icon_image(0, 0, self._light_taskbar),
+            icon=create_provider_icon([None, None, None, None], self._light_taskbar),
             title=self._tooltip_prefix + T['loading'],
             menu=pystray.Menu(
                 pystray.MenuItem(T['menu_show'], self.on_show_popup, default=True),
@@ -243,6 +246,7 @@ class UsageMonitorForClaude:
         one to finish instead of starting a second, so the popup button and
         the tray entry share a single request.
         """
+        self._codex_refresh.set()
         with self._manual_refresh_condition:
             if self._manual_refresh_active:
                 while self._manual_refresh_active:
@@ -346,6 +350,7 @@ class UsageMonitorForClaude:
 
     def on_quit(self, icon: Any = None, item: Any = None) -> None:
         self.running = False
+        self._codex_refresh.set()
         self.icon.stop()
 
     # Popup
@@ -402,38 +407,43 @@ class UsageMonitorForClaude:
     def _render_tray(self) -> None:
         """Re-render tray icon and tooltip from current state."""
         data = self._last_response
-        if 'error' in data:
-            self.icon.icon = create_status_image('C!' if data.get('auth_error') else '!', self._light_taskbar)
-        else:
-            (top_field, top_mode), (bottom_field, bottom_mode) = resolve_icon_fields(ICON_FIELDS, POPUP_FIELDS, data)
-            # isinstance instead of truthiness: a configured field may point at
-            # a non-dict response value (e.g. the raw limits array).
-            top_entry = data.get(top_field)
-            bottom_entry = data.get(bottom_field)
-            if not isinstance(top_entry, dict):
-                top_entry = {}
-            if not isinstance(bottom_entry, dict):
-                bottom_entry = {}
-            pct_top = top_entry.get('utilization', 0) or 0
-            pct_bottom = bottom_entry.get('utilization', 0) or 0
-            top_period = field_period(top_field)
-            bottom_period = field_period(bottom_field)
-            time_pct_top = elapsed_pct(top_entry.get('resets_at', ''), top_period, field=top_field) if top_period else None
-            time_pct_bottom = elapsed_pct(bottom_entry.get('resets_at', ''), bottom_period, field=bottom_field) if bottom_period else None
-            extra = data.get('extra_usage') or {}
-            extra_limit = extra.get('monthly_limit') or 0
-            extra_used = extra.get('used_credits') or 0
-            # A missing/null monthly_limit means uncapped pay-as-you-go extra
-            # usage, which cannot be exhausted.
-            extra_usage_available = bool(extra.get('is_enabled')) and (extra_limit <= 0 or extra_used < extra_limit)
-            self.icon.icon = create_icon_image(
-                pct_top, pct_bottom, self._light_taskbar,
-                mode_top=top_mode, mode_bottom=bottom_mode,
-                time_pct_top=time_pct_top, time_pct_bottom=time_pct_bottom,
-                extra_usage_available=extra_usage_available,
-                top_blocks_all=blocks_all_usage(top_field, top_entry), bottom_blocks_all=blocks_all_usage(bottom_field, bottom_entry),
-            )
-        tooltip = self._tooltip_prefix + format_tooltip(data)
+        values: list[float | None] = []
+        for key in ('five_hour', 'seven_day'):
+            entry = data.get(key)
+            used = entry.get('utilization') if isinstance(entry, dict) and 'error' not in data else None
+            values.append(remaining_pct(used) if isinstance(used, (int, float)) and not isinstance(used, bool) else None)
+        rows = self.codex.get('usage', [])
+        for window in ('primary', 'secondary'):
+            row = next((item for item in rows if item.get('main') and item.get('key') == f'codex_codex_{window}'), None)
+            fill = row.get('fill_pct') if row else None
+            values.append(fill * 100 if isinstance(fill, (int, float)) and not isinstance(fill, bool) else None)
+        self.icon.icon = create_provider_icon(values, self._light_taskbar)
+        claude = []
+        for key, period in (('five_hour', '5h'), ('seven_day', '7d')):
+            entry = data.get(key)
+            if isinstance(entry, dict) and isinstance(entry.get('utilization'), (int, float)):
+                claude.append(f"{period} {remaining_pct(entry['utilization']):.0f}%")
+        codex = [f"{row['period']} {row['pct_text']}" for row in self.codex.get('usage', [])
+                 if row['main']][:2]
+        if not codex:
+            codex = [f"{row['period']} {row['pct_text']}" for row in self.codex.get('usage', [])[:2]]
+        quota_left = T.get('monitor_quota_left', 'left')
+        tooltip = '\n'.join((
+            self._tooltip_prefix + f'Claude ({quota_left}): ' + (' / '.join(claude) or '—'),
+            f'Codex ({quota_left}): ' + (' / '.join(codex) or '—'),
+        ))
+        claude_profile = self.cache.snapshot.profile or {}
+        emails = [(claude_profile.get('account') or {}).get('email'), (self.codex.get('profile') or {}).get('email')]
+        account_lines = [f'{name}: {email}' for name, email in zip(('Claude', 'Codex'), emails) if email]
+        if account_lines:
+            if TOOLTIP_MAX_LENGTH is not None:
+                remaining = TOOLTIP_MAX_LENGTH - len(tooltip.encode('utf-16-le')) // 2
+                if sum(1 + len(line.encode('utf-16-le')) // 2 for line in account_lines) > remaining:
+                    limit = max(0, remaining // len(account_lines) - 1)
+                    account_lines = [fit_tooltip(line, limit - 1) + '…' if len(line.encode('utf-16-le')) // 2 > limit else line
+                                     for line in account_lines] if limit >= 10 else []
+            for line in account_lines:
+                tooltip += '\n' + line
         # One line per device, emptiest first: fit_tooltip() drops lines from
         # the end, so when space runs out the fullest batteries go first.
         for peripheral in by_charge(self.peripherals):
@@ -1125,6 +1135,14 @@ class UsageMonitorForClaude:
 
     # Lifecycle
 
+    def _poll_codex(self) -> None:
+        while self.running:
+            self._codex_refresh.clear()
+            self.codex = read_codex()
+            if self.running:
+                self._render_tray()
+                self._codex_refresh.wait(60)
+
     def _on_icon_ready(self, icon: Any) -> None:
         """Called by pystray in a separate thread once the tray icon is set up."""
         try:
@@ -1138,6 +1156,7 @@ class UsageMonitorForClaude:
                 start_mcp_server(lambda: self.cache.snapshot)
             if BATTERY_MONITOR:
                 threading.Thread(target=self.battery_loop, daemon=True).start()
+            threading.Thread(target=self._poll_codex, name='codex-usage', daemon=True).start()
             self.poll_loop()
         except Exception:
             crash_log(traceback.format_exc())

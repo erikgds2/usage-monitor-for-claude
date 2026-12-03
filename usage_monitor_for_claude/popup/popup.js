@@ -24,10 +24,8 @@ function init(config) {
     translations = config.t;
     compactHide = config.compact_hide || [];
     document.getElementById('title').textContent = translations.title;
-    document.getElementById('headingAccount').textContent = translations.account;
-    document.getElementById('labelEmail').textContent = translations.email;
-    document.getElementById('labelPlan').textContent = translations.plan;
-    document.getElementById('headingUsage').textContent = translations.usage;
+    document.getElementById('detailsLabel').textContent = translations.details || 'Details';
+    document.documentElement.style.setProperty('--dashboard-max', Math.max(160, screen.availHeight - 130) + 'px');
     document.getElementById('headingExtraUsage').textContent = translations.extra_usage;
     document.getElementById('headingPeripherals').textContent = translations.peripherals;
     document.getElementById('headingClaudeCode').textContent = translations.claude_code;
@@ -44,12 +42,15 @@ function init(config) {
 
     els = {
         accountSection: document.getElementById('accountSection'),
-        emailRow: document.getElementById('emailRow'),
         emailValue: document.getElementById('emailValue'),
-        planRow: document.getElementById('planRow'),
         planValue: document.getElementById('planValue'),
         usageSection: document.getElementById('usageSection'),
-        headingUsage: document.getElementById('headingUsage'),
+        claudeEmpty: document.getElementById('claudeEmpty'),
+        codexEmail: document.getElementById('codexEmail'),
+        codexPlan: document.getElementById('codexPlan'),
+        codexBars: document.getElementById('codexBars'),
+        codexEmpty: document.getElementById('codexEmpty'),
+        codexResetCredits: document.getElementById('codexResetCredits'),
         usageBars: document.getElementById('usageBars'),
         extraSection: document.getElementById('extraSection'),
         extraSpent: document.getElementById('extraSpent'),
@@ -220,22 +221,28 @@ function setupPinnedDrag() {
 function updateData(data) {
     lastData = data;
 
-    const hasProfile = !!data.profile;
-    const accountVisible = hasProfile && !compactHidden('account');
-    els.accountSection.classList.toggle('visible', accountVisible);
-    if (hasProfile) {
-        els.emailValue.textContent = data.profile.email;
-        els.emailRow.style.display = data.profile.email ? '' : 'none';
-        els.planValue.textContent = data.profile.plan;
-        els.planValue.title = data.profile.plan_details || '';
-        els.planRow.style.display = data.profile.plan ? '' : 'none';
-    }
-
+    const showAccount = !compactHidden('account');
+    setAccount(els.emailValue, els.planValue, showAccount ? data.profile : null, showAccount);
     const usage = (data.usage || []).filter((entry) => !compactHidden(entry.key));
-    const hasUsage = !!usage.length;
-    els.usageSection.classList.toggle('visible', hasUsage);
-    if (hasUsage) {
-        updateUsageBars(usage);
+    updateUsageBars(els.usageBars, usage);
+    setEmpty(els.claudeEmpty, usage, data.status.refreshing ? translations.status_refreshing :
+        data.status.text || translations.quota_unavailable);
+
+    const codex = data.codex || {};
+    const codexUsage = (codex.usage || []).filter((entry) => !compactHidden(entry.key));
+    setAccount(els.codexEmail, els.codexPlan, showAccount ? codex.profile : null, showAccount);
+    updateUsageBars(els.codexBars, codexUsage);
+    const codexMessages = {
+        loading: translations.status_refreshing,
+        missing: translations.codex_missing,
+        signed_out: translations.codex_signed_out,
+    };
+    setEmpty(els.codexEmpty, codexUsage, codexMessages[codex.state] || translations.quota_unavailable);
+    const resetCount = codex.reset_count;
+    els.codexResetCredits.hidden = !Number.isInteger(resetCount) || resetCount < 0;
+    if (!els.codexResetCredits.hidden) {
+        els.codexResetCredits.textContent = (translations.reset_tickets || 'Reset tickets available: {count}')
+            .replace('{count}', resetCount);
     }
 
     const hasExtra = !!data.extra;
@@ -261,10 +268,6 @@ function updateData(data) {
     const hasInstalls = !!data.installations?.length;
     const installsVisible = hasInstalls && !compactHidden('claude_code');
     els.installSection.classList.toggle('visible', installsVisible);
-
-    // The "Usage" heading only labels the bars against the other sections;
-    // when the usage bars stand alone, drop the now-redundant heading.
-    els.headingUsage.style.display = (hasUsage && !accountVisible && !extraVisible && !peripheralsVisible && !installsVisible) ? 'none' : '';
 
     if (hasInstalls) {
         els.installRows.replaceChildren(...data.installations.map((inst) => {
@@ -398,19 +401,36 @@ function formatCountdown(totalSeconds) {
     return translations.duration_m.replace('{m}', totalMin);
 }
 
-function updateUsageBars(entries) {
+function setAccount(email, plan, profile, visible) {
+    email.textContent = visible ? profile?.email || translations.account_unavailable || 'Account unavailable' : '';
+    email.title = profile?.email || '';
+    email.hidden = !visible;
+    plan.textContent = profile?.plan || '';
+    plan.title = profile?.plan_details || '';
+    plan.hidden = !profile?.plan;
+}
+
+function setEmpty(element, entries, text) {
+    element.hidden = entries.length > 0;
+    element.textContent = text || '';
+}
+
+function updateUsageBars(list, entries) {
+    entries = entries.map((entry) => ({
+        ...entry, pct_text: `${entry.pct_text} ${translations.quota_left || 'left'}`,
+    }));
     // Rebuild whenever the field set changes, not only the count - after an
     // account switch the same number of bars can carry different quotas, and
     // an in-place update would show the new values under the old labels.
-    const bars = els.usageBars.children;
+    const bars = list.children;
     const sameFields = entries.length === bars.length
         && entries.every((entry, i) => bars[i].dataset.key === entry.key && bars[i].classList.contains('chart-entry') === !!entry.chart);
 
     if (!sameFields) {
-        els.usageBars.replaceChildren(...entries.map((entry) => (entry.chart ? createChartElement(entry) : createBarElement(entry))));
+        list.replaceChildren(...entries.map((entry) => (entry.chart ? createChartElement(entry) : createBarElement(entry))));
         requestAnimationFrame(() => {
             for (let i = 0; i < entries.length; i++) {
-                const fill = els.usageBars.children[i].querySelector('.bar-fill');
+                const fill = list.children[i]?.querySelector('.bar-fill');
                 if (fill) {
                     fill.style.width = `${entries[i].fill_pct * 100}%`;
                 }
@@ -419,9 +439,9 @@ function updateUsageBars(entries) {
     } else {
         for (let i = 0; i < entries.length; i++) {
             if (entries[i].chart) {
-                updateChartElement(els.usageBars.children[i], entries[i]);
+                updateChartElement(list.children[i], entries[i]);
             } else {
-                updateBarElement(els.usageBars.children[i], entries[i]);
+                updateBarElement(list.children[i], entries[i]);
             }
         }
     }
@@ -600,9 +620,8 @@ function updateChartElement(div, entry) {
 
 /**
  * Draw the forecast chart: x is the wall-clock share of the quota window,
- * y the utilization.  The line is measured from the first reading this
- * session saw (dotted before it, where only the 0% window start is known);
- * the dashed line projects the current pace to the reset or to 100%.
+ * y the quota percentage. The dotted line connects the start of the window to
+ * the first reading. The dashed line projects the current pace until reset or exhaustion.
  *
  * @param {SVGElement} svg - Chart element to draw into.
  * @param {object} forecast - Payload from forecast.usage_forecast().
@@ -625,10 +644,11 @@ function drawChart(svg, forecast) {
         x: px(forecast.now_x), y: top, width: Math.max(0, plotWidth * (1 - forecast.now_x)), height: plotHeight,
     }));
 
-    for (const pct of [0, 50]) {
+    const limit = forecast.remaining ? 0 : 100;
+    for (const pct of [100 - limit, 50]) {
         children.push(svgElement('line', { class: 'grid', x1: left, x2: width, y1: py(pct), y2: py(pct) }));
     }
-    children.push(svgElement('line', { class: 'limit', x1: left, x2: width, y1: py(100), y2: py(100) }));
+    children.push(svgElement('line', { class: 'limit', x1: left, x2: width, y1: py(limit), y2: py(limit) }));
     for (const pct of [0, 50, 100]) {
         const label = svgElement('text', { class: 'axis-text', x: left - 5, y: py(pct) + 3.5, 'text-anchor': 'end' });
         label.textContent = `${pct}%`;

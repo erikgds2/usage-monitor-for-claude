@@ -16,6 +16,8 @@ a = Analysis(
         ('usage_monitor_for_claude/popup/popup.html', 'usage_monitor_for_claude/popup'),
         ('usage_monitor_for_claude/popup/popup.css', 'usage_monitor_for_claude/popup'),
         ('usage_monitor_for_claude/popup/popup.js', 'usage_monitor_for_claude/popup'),
+        ('usage_monitor_for_claude/popup/claude-logo.png', 'usage_monitor_for_claude/popup'),
+        ('usage_monitor_for_claude/popup/codex-logo.png', 'usage_monitor_for_claude/popup'),
     ],
     hiddenimports=[
         'usage_monitor_for_claude.platforms.win32',
