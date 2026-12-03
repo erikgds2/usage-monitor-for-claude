@@ -19,16 +19,11 @@ from .settings import (
 
 __all__ = [
     'blocks_all_usage', 'divider_positions', 'elapsed_fraction', 'elapsed_pct', 'expand_popup_fields', 'field_period', 'fit_tooltip', 'format_clock',
-    'format_credits', 'format_tooltip', 'is_active_quota', 'parse_field_name', 'popup_label', 'resolve_icon_fields', 'time_until', 'tooltip_label',
+    'format_credits', 'format_tooltip', 'is_active_quota', 'parse_field_name', 'popup_label', 'reset_clock', 'resolve_icon_fields', 'time_until', 'tooltip_label',
 ]
 
 PERIOD_5H = 5 * 3600
 PERIOD_7D = 7 * 24 * 3600
-
-
-def remaining_pct(used: float) -> float:
-    """Convert utilization to available quota, bounded to 0–100 percent."""
-    return max(0.0, min(100.0, 100.0 - used))
 
 _NUMBER_WORDS = {
     'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6,
@@ -544,6 +539,47 @@ def format_clock(when: datetime, clock_24h: bool) -> str:
 
     # %I is zero-padded (e.g. '02:30 PM'); strip the single leading zero for '2:30 PM'.
     return when.strftime('%I:%M %p').lstrip('0')
+
+
+def reset_clock(iso_str: str, clock_24h: bool | None = None) -> str:
+    """Return a compact reset time for the tray tooltip.
+
+    Same day: ``'19:20'``; within the week: ``'Sat. 15:00'`` (localized weekday);
+    a week or more ahead: ``'10/12 11:33'``.
+
+    Parameters
+    ----------
+    iso_str : str
+        ISO 8601 timestamp when the limit resets.
+    clock_24h : bool or None
+        Format the clock time in 24-hour (True) or 12-hour (False) style.
+        ``None`` falls back to the ``time_format`` setting.
+
+    Returns
+    -------
+    str
+        The compact time, or ``''`` when the timestamp is missing, unparsable or in the past.
+    """
+    if clock_24h is None:
+        clock_24h = TIME_FORMAT == '24h'
+
+    try:
+        reset = datetime.fromisoformat(iso_str)
+    except (TypeError, ValueError):
+        return ''
+    if reset.tzinfo is None or reset <= datetime.now(timezone.utc):
+        return ''
+
+    reset_local = reset.astimezone()
+    clock = format_clock(reset_local, clock_24h)
+    days_ahead = (reset_local.date() - datetime.now().date()).days
+    if days_ahead == 0:
+        return clock
+    # A weekday a full week or more ahead would read as today's or this week's.
+    if days_ahead >= 7:
+        return f'{reset_local.day:02d}/{reset_local.month:02d} {clock}'
+
+    return f"{T['weekdays'][reset_local.weekday()]} {clock}"
 
 
 def time_until(iso_str: str, clock_24h: bool | None = None) -> str:

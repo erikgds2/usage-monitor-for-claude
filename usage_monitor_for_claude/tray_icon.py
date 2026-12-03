@@ -32,7 +32,7 @@ SCOPED_EXHAUSTED_FONT_SIZE = 30
 
 
 def create_provider_icon(values: list[float | None], light_taskbar: bool = False) -> Image.Image:
-    """Draw remaining quota for Claude and Codex, session followed by week."""
+    """Draw used quota for Claude and Codex, session followed by week."""
     image = Image.new('RGBA', (64, 64), TRANSPARENT)
     draw = ImageDraw.Draw(image)
     track = (199, 198, 195, 255) if light_taskbar else (71, 70, 72, 255)

@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .formatting import remaining_pct, time_until
+from .formatting import time_until
 from .i18n import T
 
 
@@ -134,7 +134,6 @@ def _quota_rows(result: dict) -> list[dict[str, Any]]:
             if not isinstance(window, dict) or not isinstance(window.get('usedPercent'), int):
                 continue
             pct = window['usedPercent']
-            remaining = remaining_pct(pct)
             minutes = window.get('windowDurationMins')
             if isinstance(minutes, int) and minutes > 0:
                 period = f'{minutes // 1440}d' if minutes % 1440 == 0 else (
@@ -143,21 +142,23 @@ def _quota_rows(result: dict) -> list[dict[str, Any]]:
                 period = T.get('monitor_window_' + key, key.capitalize())
             label = {'5h': T['session_label'], '7d': T['weekly_label']}.get(period, '{suffix}').format(suffix=period)
             reset_text = ''
+            reset_at_iso = ''
             marker_rel = None
             if isinstance(window.get('resetsAt'), int):
                 try:
                     reset_at = datetime.fromtimestamp(window['resetsAt'], timezone.utc)
-                    reset_text = time_until(reset_at.isoformat())
+                    reset_at_iso = reset_at.isoformat()
+                    reset_text = time_until(reset_at_iso)
                     if isinstance(minutes, int) and not isinstance(minutes, bool) and minutes > 0:
                         remaining_seconds = (reset_at - datetime.now(timezone.utc)).total_seconds()
                         if remaining_seconds > 0:
-                            marker_rel = max(0.0, min(1.0, remaining_seconds / (minutes * 60)))
+                            marker_rel = max(0.0, min(1.0, 1 - remaining_seconds / (minutes * 60)))
                 except (ValueError, OverflowError, OSError):
                     pass
             rows.append({
                 'key': f'codex_{bucket_id}_{key}', 'label': label if bucket_id == 'codex' else f'{name} · {period}',
-                'period': period, 'main': bucket_id == 'codex', 'pct_text': f'{remaining:.0f}%',
-                'fill_pct': remaining / 100, 'warn': pct >= 100,
-                'reset_text': reset_text, 'dividers': [], 'marker_rel': marker_rel, 'chart': None,
+                'period': period, 'main': bucket_id == 'codex', 'pct_text': f'{pct:.0f}%',
+                'fill_pct': max(0.0, min(1.0, pct / 100)), 'warn': pct >= 100,
+                'reset_text': reset_text, 'resets_at': reset_at_iso, 'dividers': [], 'marker_rel': marker_rel, 'chart': None,
             })
     return rows

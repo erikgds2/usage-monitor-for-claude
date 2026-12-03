@@ -33,7 +33,7 @@ from .settings import (
     POLL_FAST_EXTRA, POLL_INTERVAL, POPUP_FIELDS, QUICK_ACTION_COMMAND, get_alert_thresholds,
 )
 from .formatting import (
-    blocks_all_usage, elapsed_pct, field_period, fit_tooltip, format_credits, is_active_quota, parse_field_name, popup_label, remaining_pct,
+    blocks_all_usage, elapsed_pct, field_period, fit_tooltip, format_credits, is_active_quota, parse_field_name, popup_label, reset_clock,
     resolve_icon_fields,
 )
 from .i18n import T
@@ -52,6 +52,12 @@ log = logging.getLogger(__name__)
 def _future_iso(**kwargs: float) -> str:
     """Return an ISO 8601 timestamp offset from now by the given timedelta kwargs."""
     return (datetime.now(timezone.utc) + timedelta(**kwargs)).isoformat()
+
+
+def _tooltip_quota(period: str, pct_text: str, resets_at: str) -> str:
+    """Format one tooltip quota as ``'5h 12% ↻19:20'``, without the reset when it is unknown."""
+    reset = reset_clock(resets_at)
+    return f'{period} {pct_text} ↻{reset}' if reset else f'{period} {pct_text}'
 
 
 def _align_to_reset(interval: int, next_reset: float | None) -> tuple[int, bool]:
@@ -411,7 +417,7 @@ class UsageMonitorForClaude:
         for key in ('five_hour', 'seven_day'):
             entry = data.get(key)
             used = entry.get('utilization') if isinstance(entry, dict) and 'error' not in data else None
-            values.append(remaining_pct(used) if isinstance(used, (int, float)) and not isinstance(used, bool) else None)
+            values.append(used if isinstance(used, (int, float)) and not isinstance(used, bool) else None)
         rows = self.codex.get('usage', [])
         for window in ('primary', 'secondary'):
             row = next((item for item in rows if item.get('main') and item.get('key') == f'codex_codex_{window}'), None)
@@ -422,15 +428,13 @@ class UsageMonitorForClaude:
         for key, period in (('five_hour', '5h'), ('seven_day', '7d')):
             entry = data.get(key)
             if isinstance(entry, dict) and isinstance(entry.get('utilization'), (int, float)):
-                claude.append(f"{period} {remaining_pct(entry['utilization']):.0f}%")
-        codex = [f"{row['period']} {row['pct_text']}" for row in self.codex.get('usage', [])
-                 if row['main']][:2]
-        if not codex:
-            codex = [f"{row['period']} {row['pct_text']}" for row in self.codex.get('usage', [])[:2]]
-        quota_left = T.get('monitor_quota_left', 'left')
+                claude.append(_tooltip_quota(period, f"{entry['utilization']:.0f}%", entry.get('resets_at') or ''))
+        codex_rows = [row for row in self.codex.get('usage', []) if row['main']][:2] or self.codex.get('usage', [])[:2]
+        codex = [_tooltip_quota(row['period'], row['pct_text'], row.get('resets_at') or '') for row in codex_rows]
+        quota_used = T.get('monitor_quota_used', 'used')
         tooltip = '\n'.join((
-            self._tooltip_prefix + f'Claude ({quota_left}): ' + (' / '.join(claude) or '—'),
-            f'Codex ({quota_left}): ' + (' / '.join(codex) or '—'),
+            self._tooltip_prefix + f'Claude {quota_used}: ' + (' · '.join(claude) or '-'),
+            f'Codex {quota_used}: ' + (' · '.join(codex) or '-'),
         ))
         claude_profile = self.cache.snapshot.profile or {}
         emails = [(claude_profile.get('account') or {}).get('email'), (self.codex.get('profile') or {}).get('email')]

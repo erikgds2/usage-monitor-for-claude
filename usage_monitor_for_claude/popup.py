@@ -26,7 +26,7 @@ from . import __version__
 from .claude_cli import CHANGELOG_URL, find_installations
 from .forecast import usage_forecast
 from .formatting import (
-    elapsed_pct, expand_popup_fields, field_period, format_credits, popup_label, remaining_pct, resolve_icon_fields, time_until,
+    divider_positions, elapsed_pct, expand_popup_fields, field_period, format_credits, popup_label, resolve_icon_fields, time_until,
 )
 from .i18n import T
 from .peripherals import Peripheral
@@ -170,22 +170,21 @@ def _snapshot_to_dict(
             if not entry or entry.get('utilization') is None:
                 continue
             pct = entry.get('utilization', 0) or 0
-            remaining = remaining_pct(pct)
             resets_at = entry.get('resets_at', '')
             time_pct = elapsed_pct(resets_at, period, field=field) if period else None
             warn = pct >= 100 or (time_pct is not None and pct > time_pct)
-            marker_rel = remaining_pct(time_pct) / 100 if time_pct is not None else None
+            marker_rel = max(0.0, min(1.0, time_pct / 100)) if time_pct is not None else None
 
             usage.append({
                 'key': field,
                 'label': label,
-                'pct_text': f'{remaining:.0f}%',
-                'fill_pct': remaining / 100,
+                'pct_text': f'{pct:.0f}%',
+                'fill_pct': max(0.0, min(1.0, pct / 100)),
                 'warn': warn,
                 'reset_text': time_until(resets_at) if resets_at else '',
-                'dividers': [],
+                'dividers': divider_positions(resets_at, period, field=field) if period else [],
                 'marker_rel': marker_rel,
-                'chart': usage_forecast(field, snap.usage, snap.history, now, remaining=True) if field == chart_field else None,
+                'chart': usage_forecast(field, snap.usage, snap.history, now) if field == chart_field else None,
             })
 
     # Extra usage
@@ -270,7 +269,7 @@ def _init_config(snap: CacheSnapshot, next_poll_time: float | None = None, perip
             'codex_missing': T.get('monitor_codex_missing', 'Codex CLI not found'),
             'codex_signed_out': T.get('monitor_codex_signed_out', 'Sign in with ChatGPT in Codex'),
             'details': T.get('monitor_details', 'Details'),
-            'quota_left': T.get('monitor_quota_left', 'left'),
+            'quota_used': T.get('monitor_quota_used', 'used'),
             'reset_tickets': T.get('monitor_reset_tickets', 'Reset tickets available: {count}'),
             'usage': T['usage'], 'extra_usage': T['extra_usage'], 'peripherals': T['peripherals'], 'forecast_now': T['forecast_now'],
             'claude_code': T['claude_code'], 'changelog': T['changelog'],

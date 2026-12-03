@@ -417,7 +417,7 @@ function setEmpty(element, entries, text) {
 
 function updateUsageBars(list, entries) {
     entries = entries.map((entry) => ({
-        ...entry, pct_text: `${entry.pct_text} ${translations.quota_left || 'left'}`,
+        ...entry, pct_text: `${entry.pct_text} ${translations.quota_used || 'used'}`,
     }));
     // Rebuild whenever the field set changes, not only the count - after an
     // account switch the same number of bars can carry different quotas, and
@@ -620,8 +620,9 @@ function updateChartElement(div, entry) {
 
 /**
  * Draw the forecast chart: x is the wall-clock share of the quota window,
- * y the quota percentage. The dotted line connects the start of the window to
- * the first reading. The dashed line projects the current pace until reset or exhaustion.
+ * y the utilization.  The line is measured from the first reading this
+ * session saw (dotted before it, where only the 0% window start is known);
+ * the dashed line projects the current pace to the reset or to 100%.
  *
  * @param {SVGElement} svg - Chart element to draw into.
  * @param {object} forecast - Payload from forecast.usage_forecast().
@@ -644,11 +645,10 @@ function drawChart(svg, forecast) {
         x: px(forecast.now_x), y: top, width: Math.max(0, plotWidth * (1 - forecast.now_x)), height: plotHeight,
     }));
 
-    const limit = forecast.remaining ? 0 : 100;
-    for (const pct of [100 - limit, 50]) {
+    for (const pct of [0, 50]) {
         children.push(svgElement('line', { class: 'grid', x1: left, x2: width, y1: py(pct), y2: py(pct) }));
     }
-    children.push(svgElement('line', { class: 'limit', x1: left, x2: width, y1: py(limit), y2: py(limit) }));
+    children.push(svgElement('line', { class: 'limit', x1: left, x2: width, y1: py(100), y2: py(100) }));
     for (const pct of [0, 50, 100]) {
         const label = svgElement('text', { class: 'axis-text', x: left - 5, y: py(pct) + 3.5, 'text-anchor': 'end' });
         label.textContent = `${pct}%`;
